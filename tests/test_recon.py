@@ -61,5 +61,25 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(res.ports, [])
 
 
+class VulnTests(unittest.TestCase):
+    def test_osv_results_mapped_to_hosts_and_grouped(self):
+        from surfacelens.recon.fingerprint import Technology
+        from surfacelens.recon.vulns import check_osv, check_php, vuln_findings
+        jq = Technology("jQuery", "JavaScript library", "3.4.1", "", "npm", "jquery")
+        techs = {"a.io": [jq], "b.a.io": [jq], "c.a.io": [Technology("PHP", "language", "7.2.1")]}
+        post = lambda url, body: {"results": [{"vulns": [{"id": "GHSA-1"}, {"id": "GHSA-2"}]}]}  # noqa: E731
+        raw = {"GHSA-1": {"id": "GHSA-1", "aliases": ["CVE-2020-11022"], "summary": "XSS", "database_specific": {"severity": "MODERATE"},
+                          "affected": [{"package": {"name": "jquery"}, "ranges": [{"events": [{"introduced": "1.2"}, {"fixed": "3.5.0"}]}]}]},
+               "GHSA-2": {"id": "GHSA-2", "summary": "Proto", "database_specific": {"severity": "HIGH"}, "affected": []}}
+        vulns = check_osv(techs, post=post, get=lambda url: raw[url.rsplit("/", 1)[1]])
+        self.assertEqual(len(vulns), 4)  # two vulns on two hosts, one OSV query
+        vulns += check_php(techs)
+        f = {x.title: x for x in vuln_findings(vulns)}
+        jqf = f["jQuery 3.4.1 has 2 known vulnerabilities on a.io"]
+        self.assertEqual((jqf.severity.name, jqf.remediation), ("HIGH", "Upgrade jQuery to 3.5.0 or later."))
+        self.assertIn("CVE-2020-11022", jqf.evidence)
+        self.assertIn("PHP 7.2.1 has 1 known vulnerability on c.a.io", f)
+
+
 if __name__ == "__main__":
     unittest.main()

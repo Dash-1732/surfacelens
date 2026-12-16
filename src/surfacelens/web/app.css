@@ -373,3 +373,11 @@ button.mini-grade { background: transparent; cursor: pointer; }
 .chip.port small { font-family: var(--sans); color: var(--ink-3); }
 .chip.risky { border-color: color-mix(in srgb, var(--critical) 60%, var(--line)); color: var(--critical); }
 @media (max-width: 860px) { .rtiles { grid-template-columns: repeat(2, 1fr); width: 100%; } }
+.vulns td { vertical-align: top; }
+.ver { font: 13px var(--mono); color: var(--ink-2); }
+a.vid { font: 600 13px var(--mono); color: var(--cyan); text-decoration: none; }
+a.vid:hover { text-decoration: underline; }
+.vsum { display: block; color: var(--ink-3); font-size: 13px; margin-top: 3px; max-width: 60ch; }
+.sev-tag { font: 700 11.5px var(--sans); text-transform: uppercase; letter-spacing: .03em; padding: 3px 8px; border-radius: 5px; border: 1px solid currentColor; white-space: nowrap; }
+.sev-tag.sev-critical { color: var(--critical); } .sev-tag.sev-high { color: var(--high); }
+.sev-tag.sev-medium { color: var(--medium); } .sev-tag.sev-low { color: var(--low); }

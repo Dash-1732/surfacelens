@@ -8,7 +8,7 @@
     navRecon: "Audit de domaine", reconTitle: "Audit de domaine",
     reconLede: "Inventaire de tout ce qu'un domaine expose : sous-domaines, technologies et versions, ports ouverts. Le scan de ports n'est lancé que sur votre périmètre autorisé.",
     reconLabel: "Domaine à auditer", reconBtn: "Auditer", reconRunning: "Audit en cours",
-    rSteps: { subdomains: "Sous-domaines (certificats publics)", tech: "Technologies et versions", ports: "Ports ouverts" },
+    rSteps: { subdomains: "Sous-domaines (certificats publics)", tech: "Technologies et versions", vulns: "Vulnérabilités connues (OSV)", ports: "Ports ouverts" },
     rHosts: "Hôtes", rLive: "actifs", rTech: "Technologies", rPorts: "Ports ouverts", rFindings: "Problèmes",
     rHost: "Hôte", rAddr: "Adresse", rServices: "Services", rNone: "aucun",
     rPortSkipped: "Scan de ports non lancé : aucun hôte de ce domaine n'est dans un périmètre autorisé.",
@@ -21,7 +21,7 @@
     navRecon: "Domain audit", reconTitle: "Domain audit",
     reconLede: "An inventory of everything a domain exposes: subdomains, technologies and versions, open ports. Port scanning only runs on your authorised scope.",
     reconLabel: "Domain to audit", reconBtn: "Audit", reconRunning: "Audit running",
-    rSteps: { subdomains: "Subdomains (public certificates)", tech: "Technologies and versions", ports: "Open ports" },
+    rSteps: { subdomains: "Subdomains (public certificates)", tech: "Technologies and versions", vulns: "Known vulnerabilities (OSV)", ports: "Open ports" },
     rHosts: "Hosts", rLive: "live", rTech: "Technologies", rPorts: "Open ports", rFindings: "Issues",
     rHost: "Host", rAddr: "Address", rServices: "Services", rNone: "none",
     rPortSkipped: "Port scan not run: no host of this domain is in an authorised scope.",
@@ -65,7 +65,7 @@
 
   function running(domain, job) {
     const T = t(), done = new Set(job.done || []);
-    const steps = ["subdomains", "tech", "ports"];
+    const steps = ["subdomains", "tech", "vulns", "ports"];
     const pct = Math.round((done.size / steps.length) * 100);
     stage().replaceChildren(h("div", { class: "panel progress", "aria-busy": "true" },
       h("div", { class: "progress-top" }, h("span", { class: "target" }, domain),

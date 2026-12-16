@@ -42,7 +42,7 @@ LAST_SEEN = [time.monotonic()]
 
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
        "font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-STATIC = {"/app.js": "application/javascript", "/projects.js": "application/javascript", "/recon.js": "application/javascript", "/app.css": "text/css", "/fr.json": "application/json"}
+STATIC = {"/app.js": "application/javascript", "/projects.js": "application/javascript", "/recon.js": "application/javascript", "/vulns.js": "application/javascript", "/app.css": "text/css", "/fr.json": "application/json"}
 EXPORTS = {"html": ("text/html", "html"), "json": ("application/json", "json"), "md": ("text/markdown", "md"),
            "sarif": ("application/sarif+json", "sarif")}
 
@@ -131,13 +131,13 @@ def _start_recon(app: App, domain: str, project: str) -> str:
     from .recon.engine import run_recon
 
     jid = uuid.uuid4().hex[:12]
-    job = {"status": "running", "done": [], "total": 3, "result": None, "error": None, "kind": "recon"}
+    job = {"status": "running", "done": [], "total": 4, "result": None, "error": None, "kind": "recon"}
     app.store.jobs[jid] = job
 
     def progress(step: str, done: int, total: int) -> None:
         if step != "done":
             job["current"] = step
-        job["done"] = ["subdomains", "tech", "ports"][:done]
+        job["done"] = ["subdomains", "tech", "vulns", "ports"][:done]
 
     def run() -> None:
         try:
