@@ -61,6 +61,8 @@ docker build -t surfacelens . && docker run --rm surfacelens example.com
 surfacelens example.com                       # passive scan, readable output
 surfacelens example.com --active              # + exposed files, CORS, TRACE
 surfacelens ui                                # local web interface on 127.0.0.1:8765
+surfacelens app                               # same, in its own window (one instance)
+surfacelens monitor                           # run the monitors that are due, then exit
 surfacelens -i sites.txt -f html -o report.html
 surfacelens example.com -f sarif -o surfacelens.sarif --fail-on high
 surfacelens --list-checks
@@ -78,6 +80,49 @@ surfacelens --list-checks
 | `exposure` | active | `.git`, `.env`, `.svn`, backups, `phpinfo`, `server-status` |
 | `cors` | active | reflected and `null` origins, with or without credentials |
 | `methods` | active | `TRACE` enabled |
+
+## Desktop app
+
+`surfacelens app` (or the Windows package, see below) opens the interface in its own window.
+Everything stays on the machine: the server listens on 127.0.0.1 only, and history, projects
+and settings live in `~/.surfacelens`.
+
+- **Client projects and authorised scope.** Each project lists a client's sites and the domains
+  you have written permission to test, with the reference of that permission. Active checks
+  and port scans are refused by the engine for any host outside a declared scope, whatever the
+  interface sends.
+- **Domain audit.** Subdomains from Certificate Transparency logs (crt.sh, with Cert Spotter as
+  a fallback), technologies and versions seen on each live host, known vulnerabilities for
+  those versions from [OSV.dev](https://osv.dev) plus PHP end-of-life branches, a TCP connect
+  scan of 28 common service ports with banner grabbing (authorised scope only), an email audit
+  (SPF lookup count, DMARC tags, DKIM on 30 common selectors, MTA-STS, TLS-RPT, BIMI) and
+  registered lookalike domains (typos, homoglyphs, other TLDs) with their mail servers.
+- **Attack-surface map.** The audit drawn as a radial graph: domain, hosts, then their ports and
+  technologies, coloured by risk. Zoom, pan and keyboard selection.
+- **Ready-to-paste fixes.** For the headers a scan found missing, the configuration for Nginx,
+  Apache, IIS, Cloudflare Pages / Netlify and Caddy, with the server it detected preselected.
+  The suggested Content-Security-Policy is built from the resources the page actually loads.
+  Domain audits list the DNS records to publish.
+- **Monitoring.** Scans and audits re-run every 1, 6, 12, 24 or 168 hours. Each result is
+  compared with the previous one; a new high or critical issue, a worse grade, a new open port
+  or a new lookalike domain raises a Windows notification and, if configured, a Telegram
+  message. While the app is closed, an optional hourly Windows scheduled task runs
+  `surfacelens monitor`.
+- **Client report.** A printable PDF (made with the installed Edge or Chrome): cover, summary,
+  priorities, method and limits, detailed findings, an action plan in three deadlines and an
+  indicative mapping of each finding to ISO/IEC 27001:2022 Annex A and the OWASP Top 10 (2021).
+  Saved to `Documents\SurfaceLens\Rapports`.
+
+### Windows package
+
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging\build.ps1
+```
+
+This builds `dist\SurfaceLens-<version>-windows.zip` with PyInstaller. Unzip it and run
+`Installer SurfaceLens.cmd`: the app goes to `%LOCALAPPDATA%\Programs\SurfaceLens` for the
+current user only (no administrator rights), with Start menu and Desktop shortcuts and an
+entry in Settings > Apps to remove it.
 
 ### In GitHub Actions
 
@@ -145,6 +190,9 @@ Architecture in one paragraph: `target.py` parses input and enforces scope, `htt
 `dns.py` are small standard-library clients, each check in `checks/` is a function registered
 with `@check(name, active=...)` that returns `Finding` objects, `scanner.py` runs them in a
 thread pool with per-check error isolation, and `report/` turns results into each format.
+`recon/` holds the domain audit (subdomains, fingerprinting, OSV, ports, mail, lookalikes),
+`projects.py` the authorised scope, `monitor.py` scheduling and comparison, `fixes.py` the
+server snippets, and `ui.py` the local server behind the interface in `web/`.
 
 ## Responsible use
 

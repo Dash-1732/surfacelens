@@ -8,6 +8,7 @@ such as ``Set-Cookie``.
 from __future__ import annotations
 
 import http.client
+import ipaddress
 import ssl
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
@@ -41,9 +42,17 @@ class Response:
         return self.body.decode("utf-8", errors="replace")
 
 
+def _is_public(ip: str) -> bool:
+    addr = ipaddress.ip_address(ip.split("%", 1)[0])
+    return addr.is_global and not addr.is_multicast
+
+
 class HttpClient:
-    def __init__(self, timeout: float = 10.0, verify_tls: bool = False) -> None:
+    def __init__(self, timeout: float = 10.0, verify_tls: bool = False, public_only: bool = False) -> None:
         self.timeout = timeout
+        # public_only: refuse a connection that lands on a private address, checked on the socket itself
+        # so a DNS answer that changes between the scope check and the request (rebinding) cannot slip through
+        self.public_only = public_only
         # Certificate problems are reported by the TLS check; here we still want
         # to read the page, so verification is relaxed unless asked otherwise.
         self._ctx = ssl.create_default_context()
@@ -62,10 +71,17 @@ class HttpClient:
         if parts.query:
             path += "?" + parts.query
         try:
+            conn.connect()
+            if self.public_only:
+                peer = conn.sock.getpeername()[0]
+                if not _is_public(peer):
+                    raise OSError(f"{parts.hostname} connected to {peer}, which is not a public address")
             conn.request(method, path, headers={"User-Agent": USER_AGENT, "Accept": "*/*", **(headers or {})})
             resp = conn.getresponse()
             body = resp.read(MAX_BODY) if method != "HEAD" else b""
             return Response(url=url, status=resp.status, headers=resp.getheaders(), body=body)
+        except http.client.HTTPException as exc:  # malformed or cut-off response: treat like a network error
+            raise OSError(f"invalid HTTP response from {parts.hostname}: {type(exc).__name__}") from exc
         finally:
             conn.close()
 

@@ -24,6 +24,8 @@
       profile: "Profil", sampled: "Analysé le", duration: "Durée", checks: "contrôles", target: "Site",
       newScan: "Nouveau scan", export: "Exporter",
       sev: { critical: "CRITIQUE", high: "ÉLEVÉ", medium: "MOYEN", low: "FAIBLE", info: "INFO" },
+      sevN: (k, n) => `${n} ${{ critical: "critique", high: "élevé", medium: "moyen", low: "faible", info: "info" }[k]}${n > 1 && k !== "info" ? "s" : ""}`,
+      sevShort: { critical: "crit.", high: "élevé", medium: "moyen", low: "faible", info: "info" },
       verdict: (r) => {
         const c = r.counts, top = c.critical ? "critical" : c.high ? "high" : c.medium ? "medium" : null;
         if (top === "critical") return "Problème critique : à corriger immédiatement.";
@@ -68,6 +70,8 @@
       profile: "Profile", sampled: "Scanned at", duration: "Duration", checks: "checks", target: "Site",
       newScan: "New scan", export: "Export",
       sev: { critical: "CRITICAL", high: "HIGH", medium: "MEDIUM", low: "LOW", info: "INFO" },
+      sevN: (k, n) => `${n} ${k}`,
+      sevShort: { critical: "crit.", high: "high", medium: "med.", low: "low", info: "info" },
       verdict: (r) => {
         const c = r.counts, top = c.critical ? "critical" : c.high ? "high" : c.medium ? "medium" : null;
         if (top === "critical") return "Critical issue: fix it now.";
@@ -248,7 +252,7 @@
       h("a", { class: "btn", href: `/api/export/${r.id}?format=${f}`, download: "" }, f === "md" ? "Markdown" : f.toUpperCase()));
     const counts = Object.entries(r.counts).reverse().filter(([, n]) => n);
     const head = h("div", { class: "panel specimen result-enter" },
-      h("div", { class: `grade g-${r.grade}`, "aria-label": `${T.grade} ${r.grade}` }, r.grade),
+      h("div", { class: `grade g-${r.grade}`, role: "img", "aria-label": `${T.grade} ${r.grade}` }, r.grade),
       h("div", {},
         h("div", { class: "score" }, `${r.score}`, h("small", {}, " / 100")),
         h("p", { class: "verdict" }, T.verdict(r)),
@@ -263,7 +267,7 @@
         h("span", { class: "sr" }, T.export),
         h("div", { class: "btn-row", role: "group", "aria-label": T.export }, exportBtns)),
       counts.length ? h("div", { class: "pills" }, counts.map(([k, n]) =>
-        h("span", { class: "pill", style: `color:var(--${k})` }, h("b"), `${n} ${T.sev[k].toLowerCase()}`))) : null);
+        h("span", { class: "pill", style: `color:var(--${k})` }, h("b"), T.sevN(k, n)))) : null);
 
     const measures = r.measurements.length ? h("div", { class: "section" },
       h("div", { class: "section-head" }, h("h2", {}, T.measures), h("span", { class: "n" }, String(r.measurements.length))),
@@ -331,8 +335,8 @@
           const shown = Object.entries(i.counts).reverse().filter(([, n]) => n);
           if (!shown.length) return h("span", { class: "quiet" }, T.none);
           return h("div", { class: "pills-inline" }, shown.map(([k, n]) => {
-            const label = `${n} ${T.sev[k].toLowerCase()}`;
-            return h("span", { class: "pill", style: `color:var(--${k})`, title: label, "aria-label": label }, h("b"), String(n));
+            const label = T.sevN(k, n);
+            return h("span", { class: "pill", style: `color:var(--${k})`, title: label }, h("b"), `${n} ${T.sevShort[k]}`);
           }));
         })()),
         h("td", {}, h("div", { class: "row-actions" },

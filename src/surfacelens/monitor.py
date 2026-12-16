@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -102,7 +103,11 @@ class MonitorStore:
 
 
 def _key(f: dict) -> str:
-    return f"{f['id']}|{f.get('title', '')}"
+    """Identity of a finding across runs: its id plus the quoted name it is about (a cookie, a host),
+    never the numbers in the title, which change on their own (days left, CVE counts)."""
+    quoted = re.findall(r"'([^']+)'", f.get("title", ""))
+    hosts = re.findall(r" on (\S+)$", f.get("title", ""))
+    return "|".join([f["id"], *quoted, *hosts])
 
 
 def diff_scans(old: dict, new: dict) -> dict:
@@ -153,6 +158,14 @@ def is_alert(d: dict) -> bool:
         g = d["grade"]
         return bool(g[0] and g[1] and g[1] > g[0])  # letters: "C" > "B" means worse
     return bool(d["ports"]["new"] or d["lookalikes"]["new"])
+
+
+def stats(d: dict) -> dict:
+    """Counts behind a change, so the interface can word it in the reader's language."""
+    out = {"new": len(d["new"]), "fixed": len(d["fixed"]), "grade": d.get("grade")}
+    if d["kind"] == "recon":
+        out.update({k: len(d[k]["new"]) for k in ("hosts", "ports", "lookalikes")})
+    return out
 
 
 def summary(d: dict, lang: str = "fr") -> str:
@@ -212,12 +225,17 @@ def notify_windows(title: str, body: str) -> bool:
     """Native toast through PowerShell's WinRT bridge; no extra module needed."""
     if sys.platform != "win32":
         return False
-    esc = lambda s: s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("'", "''")  # noqa: E731
+    # title and body reach PowerShell as environment variables, never inside the script text, so a
+    # monitored target cannot inject commands (PowerShell also treats curly quotes as quote characters)
+    env = {**os.environ, "SL_TOAST_TITLE": title[:200], "SL_TOAST_BODY": body[:400]}
     script = (
         "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType=WindowsRuntime] > $null;"
         "[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType=WindowsRuntime] > $null;"
         "$x = New-Object Windows.Data.Xml.Dom.XmlDocument;"
-        f"$x.LoadXml('<toast><visual><binding template=\"ToastGeneric\"><text>{esc(title)}</text><text>{esc(body)}</text></binding></visual></toast>');"
+        "$x.LoadXml('<toast><visual><binding template=\"ToastGeneric\"><text/><text/></binding></visual></toast>');"
+        "$t = $x.GetElementsByTagName('text');"
+        "$null = $t.Item(0).AppendChild($x.CreateTextNode($env:SL_TOAST_TITLE));"
+        "$null = $t.Item(1).AppendChild($x.CreateTextNode($env:SL_TOAST_BODY));"
         "$app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe';"
         "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show([Windows.UI.Notifications.ToastNotification]::new($x))"
     )
@@ -226,6 +244,7 @@ def notify_windows(title: str, body: str) -> bool:
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],  # noqa: S607 (system PowerShell)
             check=True,
             timeout=20,
+            env=env,
             capture_output=True,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
@@ -277,7 +296,15 @@ def run_monitor(m: Monitor, app, store: MonitorStore) -> dict | None:
         if res.errors and res.errors[0].check == "connect":
             raise OSError(res.errors[0].message)
         hist = app.store
-        prev = next((i for i in hist.items if i.get("target") == res.target), None)
+        # compare like with like: an active scan sees findings a passive one cannot
+        prev = next(
+            (
+                i
+                for i in hist.items
+                if i.get("target") == res.target and set(i.get("checks_run", [])) == set(res.checks_run)
+            ),
+            None,
+        )
     rid = hist.add(res, m.project)
     new = hist.get(rid)
     d = (diff_recon if m.kind == "recon" else diff_scans)(prev, new) if prev else None
@@ -285,6 +312,7 @@ def run_monitor(m: Monitor, app, store: MonitorStore) -> dict | None:
         m.last_run, m.last_result = _now().isoformat(timespec="seconds"), rid
         m.last_change = {
             "summary": summary(d) if d else "",
+            "stats": stats(d) if d else None,
             "changed": bool(d and is_change(d)),
             "alert": bool(d and is_alert(d)),
         }
@@ -334,7 +362,9 @@ def task_command() -> list[str]:
     if getattr(sys, "frozen", False):
         return [str(exe), "monitor"]
     launcher = Path(__file__).resolve().parents[2] / "SurfaceLens.pyw"
-    return [str(pyw), str(launcher), "monitor"]
+    if launcher.exists():  # source checkout
+        return [str(pyw), str(launcher), "monitor"]
+    return [str(pyw), "-m", "surfacelens", "monitor"]  # pip install
 
 
 def task_status() -> bool:

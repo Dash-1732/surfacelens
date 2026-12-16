@@ -14,7 +14,7 @@ from .http import HttpClient
 from .models import CheckError, ScanResult
 from .profile import apply_profile, build_profile
 from .projects import ScopeError, host_in_scope
-from .target import Target, ensure_public, parse_target
+from .target import Target, TargetError, ensure_public, parse_target
 
 
 @dataclass
@@ -50,12 +50,22 @@ def scan(
     """Run a scan. ``on_progress(check_name, done, total)`` is called as each check finishes."""
     opts = opts or ScanOptions()
     target: Target = parse_target(raw_target)
-    if not opts.allow_private:
+    # a public target stays public for every request (rebinding guard), even when private labs are allowed
+    public_only = True
+    try:
         ensure_public(target)
+    except TargetError:
+        if not opts.allow_private:
+            raise
+        public_only = False
     if opts.active and opts.scope is not None and not host_in_scope(target.host, opts.scope):
         raise ScopeError(f"{target.host} is not in an authorised scope: active checks refused")
     checks = select_checks(opts)
-    ctx = Context(target=target, http=http or HttpClient(timeout=opts.timeout), dns=dns or DohResolver(opts.timeout))
+    ctx = Context(
+        target=target,
+        http=http or HttpClient(timeout=opts.timeout, public_only=public_only),
+        dns=dns or DohResolver(opts.timeout),
+    )
 
     started = time.monotonic()
     result = ScanResult(

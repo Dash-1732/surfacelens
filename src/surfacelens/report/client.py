@@ -173,9 +173,11 @@ section{margin-bottom:9mm}.break{page-break-before:always}
 .lead{font-size:11.5pt;color:#22324a;max-width:165mm}
 table{width:100%;border-collapse:collapse;font-size:9.5pt}th{text-align:left;font-size:8pt;text-transform:uppercase;letter-spacing:.04em;color:#5d6d86;border-bottom:1.5px solid #c3ccd8;padding:2mm}
 td{border-bottom:1px solid #e1e6ee;padding:2mm;vertical-align:top}tr{break-inside:avoid}
-.g{display:inline-grid;place-items:center;width:9mm;height:9mm;border-radius:2mm;border:2px solid;font:700 13pt "Cascadia Mono",Consolas,monospace}
+.g{display:inline-grid;place-items:center;width:9mm;height:9mm;border-radius:2mm;border:2px solid;font:800 13pt "Segoe UI",system-ui,sans-serif}
 .g.big{width:26mm;height:26mm;font-size:40pt;border-width:3px;border-radius:5mm}
-.g-A,.g-B{color:#0f8a5f}.g-C,.g-D{color:#b7791f}.g-E,.g-F{color:#c62845}
+.g-A,.g-B{color:#0f8a5f}.g-C{color:#b7791f}.g-D{color:#d4572a}.g-E,.g-F{color:#c62845}
+.cover-kpis{display:flex;gap:4mm;margin-top:8mm}.cover-kpis div{border-top:2px solid #0d1726;padding-top:2mm;min-width:28mm}
+.cover-kpis b{display:block;font-size:20pt;line-height:1.1}.cover-kpis span{font-size:9pt;color:#4a5a73}
 .sev{display:inline-block;font:700 7.5pt "Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.05em;padding:1mm 2mm;border-radius:1mm;color:#fff;white-space:nowrap}
 .s-critical{background:#c62845}.s-high{background:#d4572a}.s-medium{background:#b7791f}.s-low{background:#3b6fc4}.s-info{background:#6b7a90}
 .finding{border:1px solid #d5dce6;border-left:4px solid var(--c);border-radius:2mm;padding:3mm 4mm;margin:3mm 0;break-inside:avoid}
@@ -270,7 +272,8 @@ def render_client(scans: list[dict], recons: list[dict], lang: str = "fr", clien
                 else ""
             )
             + (f'<p><span class="k">{L["fix"]} :</span> {e(x)}</p>' if x else "")
-            + f'<div class="tags"><b>{L["iso"]}</b> {e(iso)} · <b>{L["owasp"]}</b> {e(ow)}'
+            + f'<div class="tags"><b>{L["iso"]}</b> {e(iso)}'
+            + (f" · <b>{L['owasp']}</b> {e(ow)}" if ow != "—" else "")
             + (f" · {e(where)}" if where else "")
             + "</div></div>"
         )
@@ -290,6 +293,14 @@ def render_client(scans: list[dict], recons: list[dict], lang: str = "fr", clien
             if worst
             else ""
         )
+        + '<div class="cover-kpis">'
+        + f"<div><b>{len(sites)}</b><span>{L['scope']}</span></div>"
+        + "".join(
+            f"<div><b>{n}</b><span>{S[k]}</span></div>"
+            for k in ("critical", "high", "medium")
+            if (n := sum(1 for f, _ in all_f if f["severity"] == k))
+        )
+        + "</div>"
         + f'<p style="margin-top:10mm"><b>{L["scope"]}</b></p><ul>'
         + "".join(f'<li class="mono">{e(s)}</li>' for s in sites)
         + f'</ul></div><div class="conf">{L["confidential"]} SurfaceLens {__version__}</div></div>'
@@ -400,7 +411,8 @@ def html_to_pdf(html: str, out: Path) -> Path:
     if not browser:
         raise RuntimeError("Microsoft Edge or Chrome is needed to produce the PDF")
     out.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as tmp:
+    # Edge helper processes can still hold the profile folder when it exits: cleanup errors must not fail the export
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         src = Path(tmp) / "report.html"
         src.write_text(html, encoding="utf-8")
         subprocess.run(  # noqa: S603 (browser found on this machine, fixed flags)
@@ -423,7 +435,10 @@ def html_to_pdf(html: str, out: Path) -> Path:
     return out
 
 
+REPORTS_DIR = Path.home() / "Documents" / "SurfaceLens" / "Rapports"
+
+
 def report_path(name: str) -> Path:
     ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
     slug = re.sub(r"[^a-z0-9]+", "-", ascii_name.lower()).strip("-")[:50] or "rapport"
-    return Path.home() / "Documents" / "SurfaceLens" / "Rapports" / f"{slug}-{datetime.now():%Y%m%d-%H%M}.pdf"
+    return REPORTS_DIR / f"{slug}-{datetime.now():%Y%m%d-%H%M%S}.pdf"

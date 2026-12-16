@@ -4,7 +4,7 @@
   const SL = window.SL;
   const { h, icon } = SL;
   Object.assign(SL.UI.fr, { mTitle: "Sécurité des e-mails", mControls: (a, b) => `${a} contrôle${a > 1 ? "s" : ""} sur ${b}`,
-    mMx: "Serveurs de messagerie", mNoMx: "aucun : le domaine ne reçoit pas d'e-mails", mMissing: "absent",
+    mControlsLabel: "contrôles en place", mMx: "Serveurs de messagerie", mNoMx: "aucun : le domaine ne reçoit pas d'e-mails", mMissing: "absent",
     mLookups: (n) => `${n} requête${n > 1 ? "s" : ""} DNS sur 10`, mPolicy: "politique", mSelectors: "sélecteurs trouvés",
     mNotFound: "non trouvé sur les sélecteurs courants", mMode: "mode", mOptional: "facultatif",
     mPlatform: (p) => `Domaine hébergé par ${p} : la messagerie et les domaines imitateurs relèvent du domaine de la plateforme.`,
@@ -13,7 +13,7 @@
     lKinds: { omission: "lettre oubliée", repetition: "lettre doublée", transposition: "lettres inversées", keyboard: "touche voisine",
       homoglyph: "caractère ressemblant", hyphenation: "tiret ajouté", "other TLD": "autre extension", "added word": "mot ajouté" } });
   Object.assign(SL.UI.en, { mTitle: "Email security", mControls: (a, b) => `${a} of ${b} controls`,
-    mMx: "Mail servers", mNoMx: "none: the domain receives no email", mMissing: "missing",
+    mControlsLabel: "controls in place", mMx: "Mail servers", mNoMx: "none: the domain receives no email", mMissing: "missing",
     mLookups: (n) => `${n} of 10 DNS lookups`, mPolicy: "policy", mSelectors: "selectors found",
     mNotFound: "not found on common selectors", mMode: "mode", mOptional: "optional",
     mPlatform: (p) => `Domain hosted by ${p}: email and lookalike domains belong to the platform's domain.`,
@@ -36,7 +36,8 @@
     if (!m) return null;
     const pol = m.dmarc.policy;
     return h("div", { class: "section" },
-      h("div", { class: "section-head" }, h("h2", {}, T.mTitle), h("span", { class: "n" }, T.mControls(m.score.passed, m.score.total))),
+      h("div", { class: "section-head" }, h("h2", {}, T.mTitle), h("span", { class: "n", title: T.mControls(m.score.passed, m.score.total) }, `${m.score.passed}/${m.score.total}`),
+        h("span", { class: "quiet" }, T.mControlsLabel)),
       h("div", { class: "panel mail" },
         row(T.mMx, m.mx.length ? "ok" : "na", m.mx.length ? m.mx.map((x) => x.replace(/\.$/, "")).join(", ") : T.mNoMx),
         row("SPF", !m.spf.record ? "bad" : m.spf.lookups > 10 ? "warn" : "ok", m.spf.record || T.mMissing,
@@ -63,7 +64,7 @@
           h("td", { class: "site" }, x.domain),
           h("td", {}, T.lKinds[x.kind] || x.kind),
           h("td", { class: "addr" }, x.addresses.join(", ") || "—"),
-          h("td", {}, x.mx.length ? h("span", { class: "sev-tag sev-medium", title: x.mx.join(", ") }, T.lYes) : T.lNo))))))
+          h("td", {}, x.mx.length ? h("span", { class: "sev-tag sev-medium", title: x.mx.join(", ") }, T.lYes) : h("span", { class: "quiet" }, T.lNo)))))))
         : h("div", { class: "panel empty" }, h("p", {}, T.lNone)));
   });
 })();

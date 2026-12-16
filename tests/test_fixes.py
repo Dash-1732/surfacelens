@@ -54,6 +54,31 @@ class RenderTests(unittest.TestCase):
         self.assertIn("  Content-Security-Policy: default-src 'self'", s["cloudflare"])
         self.assertEqual(render([f("dns.caa.missing")], "x", "a.io"), {})
 
+    def test_cookie_snippets_only_touch_flagged_cookies(self):
+        def c(fid, name):
+            return Finding(id=fid, title=f"Cookie '{name}' x", severity=Severity.LOW, description="")
+
+        out = render(
+            [
+                c("cookies.no_samesite", "XSRF-TOKEN"),
+                c("cookies.no_httponly", "sessionid"),
+                c("cookies.no_secure", "sessionid"),
+            ],
+            "x",
+            "a.io",
+        )
+        nginx = out["servers"]["nginx"]
+        self.assertIn("proxy_cookie_flags XSRF-TOKEN samesite=lax;", nginx)
+        self.assertIn("proxy_cookie_flags sessionid httponly secure;", nginx)
+        self.assertNotIn("~", nginx)
+        self.assertIn('httpOnlyCookies="false"', out["servers"]["iis"])
+
+    def test_csrf_cookie_never_asked_for_httponly(self):
+        from surfacelens.checks.cookies import evaluate_cookie
+
+        ids = {f.id for f in evaluate_cookie("XSRF-TOKEN=abc; Path=/; Secure; SameSite=Lax", True)}
+        self.assertNotIn("cookies.no_httponly", ids)
+
     def test_server_detection(self):
         self.assertEqual(detect_server("nginx/1.18.0", None), "nginx")
         self.assertEqual(detect_server("Microsoft-IIS/10.0", None), "iis")

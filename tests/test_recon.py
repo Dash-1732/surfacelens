@@ -143,6 +143,69 @@ class MailTests(unittest.TestCase):
         self.assertEqual(report["score"], {"passed": 3, "total": 5})
 
 
+class FixedVersionTests(unittest.TestCase):
+    def test_range_containing_the_version_wins(self):
+        from surfacelens.recon.vulns import fixed_version
+
+        raw = {
+            "affected": [
+                {
+                    "package": {"name": "x"},
+                    "ranges": [
+                        {"events": [{"introduced": "3.0.0"}, {"fixed": "3.4.1"}]},
+                        {"events": [{"introduced": "4.0.0"}, {"fixed": "4.17.21"}]},
+                    ],
+                }
+            ]
+        }
+        self.assertEqual(fixed_version(raw, "x", "4.17.10"), "4.17.21")
+        self.assertEqual(fixed_version(raw, "x", "3.1"), "3.4.1")
+
+
+class ScopeBreadthTests(unittest.TestCase):
+    def test_public_suffix_wildcards_refused(self):
+        from surfacelens.projects import normalise_pattern
+
+        for bad in ("*.com", "*.co.ma", "*.fr"):
+            with self.assertRaises(ValueError):
+                normalise_pattern(bad)
+        self.assertEqual(normalise_pattern("*.example.co.ma"), "*.example.co.ma")
+        self.assertEqual(normalise_pattern("*.example.com"), "*.example.com")
+
+
+class StableKeyTests(unittest.TestCase):
+    def test_counts_in_titles_do_not_make_new_findings(self):
+        from surfacelens.monitor import diff_scans
+
+        a = {
+            "findings": [
+                {"id": "tls.cert.expiring", "title": "TLS certificate expires in 15 days", "severity": "medium"}
+            ],
+            "grade": "B",
+        }
+        b = {
+            "findings": [
+                {"id": "tls.cert.expiring", "title": "TLS certificate expires in 14 days", "severity": "medium"}
+            ],
+            "grade": "B",
+        }
+        d = diff_scans(a, b)
+        self.assertEqual((d["new"], d["fixed"]), ([], []))
+
+
+class DmarcInheritanceTests(unittest.TestCase):
+    def test_subdomain_inherits_parent_policy(self):
+        from surfacelens.checks.dns_mail import dmarc_lookup, dmarc_policy
+
+        dns = FakeDns({("_dmarc.example.com", "TXT"): ["v=DMARC1; p=reject"]})
+        recs, inherited = dmarc_lookup(dns, "shop.example.com")
+        self.assertTrue(inherited)
+        self.assertEqual(dmarc_policy(recs, subdomain=True), "reject")
+        self.assertEqual(dmarc_lookup(FakeDns({}), "shop.example.com"), ([], False))
+        sp = FakeDns({("_dmarc.example.com", "TXT"): ["v=DMARC1; p=reject; sp=none"]})
+        self.assertEqual(dmarc_policy(dmarc_lookup(sp, "a.example.com")[0], subdomain=True), "none")
+
+
 class TyposquatTests(unittest.TestCase):
     def test_permutations_and_registered_lookalikes(self):
         from surfacelens.recon.typosquat import find_lookalikes, lookalike_findings, permutations, split_domain

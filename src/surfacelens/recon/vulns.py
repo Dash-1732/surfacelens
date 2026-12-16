@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import date
@@ -63,15 +64,26 @@ def _get(url: str, timeout: float = 20.0) -> dict:
         return json.load(r)
 
 
+def _v(s: str) -> tuple[int, ...]:
+    return tuple(int(x) for x in re.findall(r"\d+", s)[:4])
+
+
 def fixed_version(vuln: dict, package: str, version: str) -> str:
+    """The fix of the range that contains *version* (advisories often list one range per major line)."""
+    current, fallback = _v(version), ""
     for aff in vuln.get("affected", []):
         if aff.get("package", {}).get("name") != package:
             continue
         for rng in aff.get("ranges", []):
-            fixes = [e["fixed"] for e in rng.get("events", []) if "fixed" in e]
-            if fixes:
-                return fixes[0]
-    return ""
+            events = rng.get("events", [])
+            intro = next((e["introduced"] for e in events if "introduced" in e), "0")
+            fixed = next((e["fixed"] for e in events if "fixed" in e), "")
+            if not fixed:
+                continue
+            fallback = fallback or fixed
+            if _v(intro) <= current < _v(fixed):
+                return fixed
+    return fallback
 
 
 def parse_vuln(raw: dict, host: str, tech: Technology) -> Vuln:

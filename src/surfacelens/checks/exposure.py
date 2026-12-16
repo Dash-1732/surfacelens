@@ -76,7 +76,9 @@ PROBES = (
     ),
     Probe(
         "/.svn/entries",
-        re.compile(r"^\d+\s*$|dir\n", re.M),
+        re.compile(
+            r"\A(?:8|9|10|12)\s*\n\s*\n?dir\n|\A(?:11|12)\s*\Z|\ASQLite format 3\x00"
+        ),  # entries format, or wc.db
         "Subversion metadata exposed",
         Severity.HIGH,
         "Source code and history can be reconstructed.",
@@ -95,7 +97,8 @@ def run(ctx: Context) -> list[Finding]:
         r = ctx.http.get(base + probe.path)
         if r.status != 200 or not probe.signature.search(r.body.decode("latin-1")):
             continue
-        if soft_404 and r.body == canary.body:
+        # a catch-all page that echoes the path differs from the canary by a few bytes only
+        if soft_404 and (r.body == canary.body or abs(len(r.body) - len(canary.body)) <= len(probe.path) + 16):
             continue
         findings.append(
             Finding(

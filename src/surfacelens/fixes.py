@@ -99,6 +99,20 @@ def needed_headers(findings: list[Finding], csp: str) -> list[tuple[str, str]]:
     return out
 
 
+COOKIE_FLAG = {"cookies.no_secure": "Secure", "cookies.no_httponly": "HttpOnly", "cookies.no_samesite": "SameSite=Lax"}
+COOKIE_NAME = re.compile(r"^Cookie '([^']+)'")
+
+
+def cookie_flags(findings: list[Finding]) -> dict[str, list[str]]:
+    """{cookie name: missing flags}, only for the cookies and flags the scan reported."""
+    out: dict[str, list[str]] = {}
+    for f in findings:
+        m = COOKIE_NAME.match(f.title)
+        if f.id in COOKIE_FLAG and m and re.fullmatch(r"[\w.\-]+", m[1]):
+            out.setdefault(m[1], []).append(COOKIE_FLAG[f.id])
+    return out
+
+
 def _q(v: str, quote: str = '"') -> str:
     return v.replace(quote, "\\" + quote)
 
@@ -109,7 +123,7 @@ def render(findings: list[Finding], csp: str, host: str) -> dict:
     headers = needed_headers(findings, csp)
     hide_version = "disclosure.version_headers" in ids
     redirect = "transport.no_https_redirect" in ids or "transport.redirect_temporary" in ids
-    cookies = any(i.startswith("cookies.") for i in ids)
+    cookies = cookie_flags(findings)
     if not (headers or hide_version or redirect or cookies):
         return {}
 
@@ -129,14 +143,15 @@ def render(findings: list[Finding], csp: str, host: str) -> dict:
     if hide_version:
         nginx += ["server_tokens off;", "fastcgi_hide_header X-Powered-By;", "proxy_hide_header X-Powered-By;"]
     if cookies:
-        nginx += ["proxy_cookie_flags ~ secure httponly samesite=lax;  # nginx 1.19.3+"]
+        nginx += ["# cookies named by the scan only (nginx 1.19.3+, proxied applications)"]
+        nginx += [f"proxy_cookie_flags {name} {' '.join(f.lower() for f in flags)};" for name, flags in cookies.items()]
 
     apache = ["# .htaccess or <VirtualHost *:443> (needs mod_headers)", "<IfModule mod_headers.c>"]
     apache += [f'    Header always set {n} "{_q(v)}"' for n, v in headers]
     if hide_version:
         apache += ["    Header always unset X-Powered-By"]
-    if cookies:
-        apache += ['    Header always edit Set-Cookie "^(?!.*;\\s*Secure)(.*)$" "$1; Secure; HttpOnly; SameSite=Lax"']
+    for name, flags in cookies.items():
+        apache += [f'    Header always edit Set-Cookie "^({re.escape(name)}=.*)$" "$1; {"; ".join(flags)}"']
     apache += ["</IfModule>"]
     if hide_version:
         apache += ["# in the main server config (not .htaccess):", "ServerTokens Prod", "ServerSignature Off"]
@@ -170,8 +185,12 @@ def render(findings: list[Finding], csp: str, host: str) -> dict:
         ]
     iis += ["  </system.webServer>", "</configuration>"]
     if cookies:
+        # httpCookies applies to every cookie: only require HttpOnly when every flagged cookie needs it
+        all_httponly = all("HttpOnly" in f for f in cookies.values())
         iis.insert(
-            2, '  <system.web><httpCookies requireSSL="true" httpOnlyCookies="true" sameSite="Lax" /></system.web>'
+            2,
+            f'  <system.web><httpCookies requireSSL="true" httpOnlyCookies="{str(all_httponly).lower()}" '
+            'sameSite="Lax" /></system.web>',
         )
 
     cf = ["# Cloudflare Pages / Netlify: file _headers at the root of the published folder", "/*"]

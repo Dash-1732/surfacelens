@@ -113,15 +113,44 @@ def downgrade_if_no_mail(findings: list[Finding], has_mx: bool) -> list[Finding]
     return out
 
 
+def dmarc_lookup(dns, domain: str) -> tuple[list[str], bool]:
+    """DMARC records for *domain*, falling back to its parent domains like receivers do.
+
+    Returns (records, inherited). shortcut: walks up to two labels without a public-suffix list,
+    so a three-label suffix (a.b.co.ma) stops one level early.
+    """
+    labels = domain.split(".")
+    for i in range(len(labels) - 1):
+        name = ".".join(labels[i:])
+        if i and len(labels) - i < 2:
+            break
+        recs = [
+            r for r in dns.query(f"_dmarc.{name}", "TXT").records if r.lower().replace(" ", "").startswith("v=dmarc1")
+        ]
+        if recs:
+            return recs, i > 0
+    return [], False
+
+
+def dmarc_policy(records: list[str], subdomain: bool = False) -> str:
+    if not records:
+        return "missing"
+    tags = {k.strip().lower(): v.strip().lower() for k, _, v in (p.partition("=") for p in records[0].split(";"))}
+    return (tags.get("sp") if subdomain and tags.get("sp") else tags.get("p")) or "none"
+
+
 @check("dns", description="SPF, DMARC, DNSSEC and CAA records")
 def run(ctx: Context) -> list[Finding]:
     domain = ctx.target.registrable_domain
     if all(c.isdigit() or c == "." for c in domain):
         return []
     txt = ctx.dns.query(domain, "TXT").records
-    dmarc_txt = ctx.dns.query(f"_dmarc.{domain}", "TXT").records
+    dmarc_txt, inherited = dmarc_lookup(ctx.dns, domain)
     findings = evaluate_spf(txt, domain)
     findings += evaluate_dmarc(dmarc_txt, domain)
+    if inherited and dmarc_policy(dmarc_txt, subdomain=True) in ("quarantine", "reject"):
+        # the organisational domain's DMARC already rejects spoofed mail from this subdomain (RFC 7489 6.6.3)
+        findings = [f for f in findings if f.id != "dns.spf.missing"]
     spf = next((r.lower() for r in txt if r.lower().startswith("v=spf1")), "")
     spf_level = 2 if spf.rstrip().endswith("-all") else 1 if spf.rstrip().endswith("~all") else 0
     ctx.measure(

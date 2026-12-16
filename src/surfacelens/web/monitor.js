@@ -11,7 +11,10 @@
     monEvery: "Fréquence", monFreq: { 1: "Toutes les heures", 6: "Toutes les 6 heures", 12: "Toutes les 12 heures", 24: "Tous les jours", 168: "Toutes les semaines" },
     monActive: "Contrôles actifs (seulement dans le périmètre autorisé)", monSave: "Enregistrer", monCancel: "Annuler",
     monLast: "Dernière analyse", monNever: "pas encore", monRunNow: "Lancer", monDel: "Supprimer", monConfirm: "Confirmer ?",
-    monEdit: "Modifier", monPaused: "En pause", monResume: "Reprendre", monPause: "Mettre en pause", monNoChange: "aucun changement",
+    monEdit: "Modifier", monPaused: "En pause", monEnabled: "Surveillance active (décochez pour la mettre en pause)", monSaved: "Réglages enregistrés.",
+    monCount: { new: (n) => `${n} nouveau${n > 1 ? "x" : ""} problème${n > 1 ? "s" : ""}`, fixed: (n) => `${n} problème${n > 1 ? "s" : ""} corrigé${n > 1 ? "s" : ""}`,
+      hosts: (n) => `+${n} hôte${n > 1 ? "s" : ""}`, ports: (n) => `+${n} port${n > 1 ? "s" : ""} ouvert${n > 1 ? "s" : ""}`,
+      lookalikes: (n) => `+${n} domaine${n > 1 ? "s" : ""} imitateur${n > 1 ? "s" : ""}` }, monResume: "Reprendre", monPause: "Mettre en pause", monNoChange: "aucun changement",
     monEvents: "Changements détectés", monNoEvents: "Aucun changement pour l'instant. Le premier résultat sert de référence.",
     monOpen: "Voir le résultat", monAlertTag: "Alerte",
     monAlerts: "Alertes", monWin: "Notification Windows", monTg: "Telegram", monTgToken: "Jeton du bot",
@@ -32,7 +35,10 @@
     monEvery: "Frequency", monFreq: { 1: "Every hour", 6: "Every 6 hours", 12: "Every 12 hours", 24: "Daily", 168: "Weekly" },
     monActive: "Active checks (only inside the authorised scope)", monSave: "Save", monCancel: "Cancel",
     monLast: "Last run", monNever: "not yet", monRunNow: "Run", monDel: "Delete", monConfirm: "Confirm?",
-    monEdit: "Edit", monPaused: "Paused", monResume: "Resume", monPause: "Pause", monNoChange: "no change",
+    monEdit: "Edit", monPaused: "Paused", monEnabled: "Monitoring on (untick to pause it)", monSaved: "Settings saved.",
+    monCount: { new: (n) => `${n} new issue${n > 1 ? "s" : ""}`, fixed: (n) => `${n} issue${n > 1 ? "s" : ""} fixed`,
+      hosts: (n) => `+${n} host${n > 1 ? "s" : ""}`, ports: (n) => `+${n} open port${n > 1 ? "s" : ""}`,
+      lookalikes: (n) => `+${n} lookalike domain${n > 1 ? "s" : ""}` }, monResume: "Resume", monPause: "Pause", monNoChange: "no change",
     monEvents: "Detected changes", monNoEvents: "No change yet. The first result is the baseline.",
     monOpen: "Open result", monAlertTag: "Alert",
     monAlerts: "Alerts", monWin: "Windows notification", monTg: "Telegram", monTgToken: "Bot token",
@@ -66,6 +72,7 @@
     const every = h("select", {}, Object.entries(T.monFreq).map(([v, l]) => h("option", { value: v }, l)));
     every.value = String(m?.every_hours || 24);
     const active = h("input", { type: "checkbox" }); active.checked = !!m?.active;
+    const enabled = h("input", { type: "checkbox" }); enabled.checked = m ? m.enabled : true;
     const project = h("select", {}, h("option", { value: "" }, T.noProject),
       ...[...$("#project-select").options].slice(1).map((o) => h("option", { value: o.value }, o.textContent)));
     project.value = m?.project || "";
@@ -77,42 +84,59 @@
       h("div", { class: "pgrid" }, f(T.monKind, kind), f(T.monEvery, every)),
       f(T.projectLabel, project),
       h("label", { class: "opt" }, active, h("span", {}, T.monActive)),
+      h("label", { class: "opt" }, enabled, h("span", {}, T.monEnabled)),
       err,
       h("div", { class: "form-actions" }, h("button", { type: "submit", class: "btn-primary" }, h("span", {}, T.monSave)),
-        h("button", { type: "button", class: "btn", onclick: () => { editing = null; render(); } }, T.monCancel)));
+        h("button", { type: "button", class: "btn", onclick: () => { editing = null; render(); } }, T.monCancel),
+        m ? delBtn(m) : null));
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      if (!target.value.trim()) { err.textContent = T.emptyTarget; err.hidden = false; target.focus(); return; }
+      if (!target.value.trim()) { err.textContent = T.emptyTarget; err.hidden = false; target.setAttribute("aria-invalid", "true"); target.focus(); return; }
       try {
         await api("/api/monitors/save", { id: m?.id, target: target.value, kind: kind.value, every_hours: Number(every.value),
-          project: project.value, active: active.checked, enabled: m ? m.enabled : true });
+          project: project.value, active: active.checked, enabled: enabled.checked });
         editing = null; render();
       } catch (e) { err.textContent = e.message; err.hidden = false; }
     });
     return form;
   }
 
+  function delBtn(m) {
+    const T = t();
+    const del = h("button", { type: "button", class: "icon-btn push-end" }, T.monDel);
+    del.addEventListener("click", async () => {
+      if (del.dataset.armed) { await api("/api/monitors/delete", { id: m.id }); editing = null; render(); return; }
+      del.dataset.armed = "1"; del.textContent = T.monConfirm;
+      setTimeout(() => { if (del.isConnected) { delete del.dataset.armed; del.textContent = T.monDel; } }, 4000);
+    });
+    return del;
+  }
+
+  // the server stores counts, the page words them in the current language
+  function changeText(st) {
+    const T = t();
+    if (!st) return "";
+    const parts = [];
+    if (st.grade && st.grade[0] !== st.grade[1]) parts.push(`${T.cmpGrade} ${st.grade[0]} → ${st.grade[1]}`);
+    for (const k of ["new", "fixed", "hosts", "ports", "lookalikes"]) if (st[k]) parts.push(T.monCount[k](st[k]));
+    return parts.join(", ") || T.monNoChange;
+  }
+
   function monitorRow(m) {
     const T = t();
-    const del = h("button", { type: "button", class: "icon-btn" }, T.monDel);
-    del.addEventListener("click", async () => {
-      if (del.dataset.armed) { await api("/api/monitors/delete", { id: m.id }); render(); return; }
-      del.dataset.armed = "1"; del.textContent = T.monConfirm; del.classList.add("danger");
-      setTimeout(() => { delete del.dataset.armed; del.textContent = T.monDel; del.classList.remove("danger"); }, 4000);
-    });
     const lc = m.last_change || {};
+    const text = lc.stats ? changeText(lc.stats) : lc.summary;
     const state = lc.error ? h("span", { class: "mon-state bad", title: lc.error }, T.monErr)
-      : lc.alert ? h("span", { class: "mon-state bad" }, lc.summary)
-        : lc.changed ? h("span", { class: "mon-state warn" }, lc.summary)
+      : lc.alert ? h("span", { class: "mon-state bad" }, text)
+        : lc.changed ? h("span", { class: "mon-state warn" }, text)
           : m.last_run ? h("span", { class: "mon-state ok" }, T.monNoChange) : null;
     return h("tr", { class: m.enabled ? "" : "paused" },
-      h("td", { class: "site" }, m.target, h("small", { class: "cname" }, `${m.kind === "recon" ? T.monRecon : T.monScan} · ${T.monFreq[m.every_hours]}`)),
+      h("td", { class: "site" }, m.target,
+        h("small", { class: "subline" }, [m.kind === "recon" ? T.monRecon : T.monScan, T.monFreq[m.every_hours], m.enabled ? null : T.monPaused].filter(Boolean).join(" · "))),
       h("td", { class: "when" }, m.last_run ? when(m.last_run) : T.monNever, state ? h("div", {}, state) : null),
       h("td", {}, h("div", { class: "row-actions" },
         h("button", { type: "button", class: "icon-btn", onclick: async () => { await api("/api/monitors/run", { id: m.id }); poll(); } }, T.monRunNow),
-        h("button", { type: "button", class: "icon-btn", onclick: () => save(m, { enabled: !m.enabled }) }, m.enabled ? T.monPause : T.monResume),
-        h("button", { type: "button", class: "icon-btn", onclick: () => { editing = m; render(); } }, T.monEdit),
-        del)));
+        h("button", { type: "button", class: "icon-btn", onclick: () => { editing = m; render(); } }, T.monEdit))));
   }
 
   function eventRow(e) {
@@ -120,7 +144,7 @@
     const open = () => (e.kind === "recon" ? SL.openRecon(e.result) : (SL.setView("scan"), SL.openResult(e.result)));
     return h("li", { class: "mon-event" + (e.alert ? " alert" : "") },
       h("div", { class: "ev-head" },
-        e.alert ? h("span", { class: "sev-tag sev-high" }, T.monAlertTag) : null,
+        e.alert ? h("span", { class: "sev-tag sev-critical" }, T.monAlertTag) : null,
         h("strong", {}, e.target), h("span", { class: "quiet" }, when(e.at)),
         h("button", { type: "button", class: "icon-btn btn-push", onclick: open }, T.monOpen)),
       h("ul", { class: "ev-list" },
@@ -151,7 +175,7 @@
           h("label", { class: "pfield" }, h("span", { class: "plabel" }, T.monTgChat), chat)),
         h("p", { class: "phelp" }, T.monTgHelp),
         h("div", { class: "form-actions" },
-          h("button", { type: "button", class: "btn", onclick: async () => { await persist(); token.value = ""; msg.textContent = "✓"; } }, T.monSave),
+          h("button", { type: "button", class: "btn", onclick: async () => { await persist(); token.value = ""; msg.textContent = T.monSaved; } }, T.monSave),
           h("button", { type: "button", class: "btn", onclick: async () => { await persist(); const r = await api("/api/settings/test", {}); msg.textContent = T.monTestOk(r.sent); } }, T.monTest)),
         msg, bg));
   }
@@ -159,6 +183,7 @@
   async function render() {
     if (!(await load())) return;
     const T = t(), box = $("#monitor");
+    $("#new-monitor").hidden = editing !== null;
     if (editing !== null) return box.replaceChildren(editor(editing || null));
     box.replaceChildren(
       data.monitors.length ? h("div", { class: "panel" }, h("table", { class: "htable" },

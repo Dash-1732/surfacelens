@@ -13,6 +13,7 @@
     pScope: "Périmètre autorisé pour les tests actifs", pScopeHelp: "Un domaine par ligne : exemple.com pour le domaine exact, *.exemple.com pour tous ses sous-domaines.",
     pAuthRef: "Référence de l'autorisation", pAuthRefPh: "Contrat signé le 16/12/2026 par M. Dupont",
     pAuthConfirm: "Je confirme disposer d'une autorisation écrite du propriétaire pour tester activement ces domaines.",
+    pNameMissing: "Donnez un nom au projet.", pDelete: "Supprimer le projet", pDeleteConfirm: "Confirmer la suppression",
     pNotes: "Notes", projectsEmpty: "Aucun projet. Créez un projet par client pour suivre ses sites et son périmètre autorisé.",
     authorized: "Autorisé", notAuthorized: "Passif uniquement", sitesN: (n) => `${n} site${n > 1 ? "s" : ""}`,
     scanAll: "Tout scanner", scanSite: "Scanner", lastScan: "Dernier scan", never: "jamais", back: "Tous les projets",
@@ -31,6 +32,7 @@
     pScope: "Authorised scope for active tests", pScopeHelp: "One domain per line: example.com for the exact domain, *.example.com for all its subdomains.",
     pAuthRef: "Authorisation reference", pAuthRefPh: "Contract signed on 16/12/2026 by Mr Smith",
     pAuthConfirm: "I confirm I hold written permission from the owner to actively test these domains.",
+    pNameMissing: "Give the project a name.", pDelete: "Delete project", pDeleteConfirm: "Confirm deletion",
     pNotes: "Notes", projectsEmpty: "No projects yet. Create one per client to track its sites and authorised scope.",
     authorized: "Authorised", notAuthorized: "Passive only", sitesN: (n) => `${n} site${n > 1 ? "s" : ""}`,
     scanAll: "Scan all", scanSite: "Scan", lastScan: "Last scan", never: "never", back: "All projects",
@@ -69,6 +71,7 @@
   }
 
   async function render() {
+    $("#new-project").hidden = false;
     await load();
     const box = $("#projects");
     if (openId && projects.some((p) => p.id === openId)) return renderDetail(projects.find((p) => p.id === openId), box);
@@ -125,9 +128,25 @@
     SL.queueScans(sites.map((s) => ({ target: s, project: p.id, active: p.authorized && SL.inScope(hostOf(s), p.scope) })));
   }
 
+  function delBtn(p) {
+    const T = t();
+    const b = h("button", { type: "button", class: "icon-btn push-end" }, T.pDelete);
+    b.addEventListener("click", async () => {
+      if (!b.dataset.armed) {
+        b.dataset.armed = "1"; b.textContent = T.pDeleteConfirm;
+        setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = T.pDelete; } }, 4000);
+        return;
+      }
+      await api("/api/projects/delete", { id: p.id });
+      openId = null; render();
+    });
+    return b;
+  }
+
   function editor(p = null) {
     const T = t();
     const err = h("p", { class: "form-error", role: "alert", hidden: true });
+    const nameErr = h("p", { class: "form-error", id: "pname-err", role: "alert", hidden: true }, T.pNameMissing);
     const f = (name, label, el, help) => h("label", { class: "pfield" }, h("span", { class: "plabel" }, label), el,
       help ? h("span", { class: "phelp" }, help) : null);
     const name = h("input", { type: "text", required: true, value: p?.name || "", maxlength: "120" });
@@ -140,7 +159,7 @@
     const lines = (ta) => ta.value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
     const form = h("form", { class: "panel project-form", novalidate: true },
       h("h2", {}, p ? T.editProject : T.newProject),
-      h("div", { class: "pgrid" }, f("name", T.pName, name), f("client", T.pClient, client)),
+      h("div", { class: "pgrid" }, h("div", {}, f("name", T.pName, name), nameErr), f("client", T.pClient, client)),
       f("sites", T.pSites, sites, T.pSitesHelp),
       f("scope", T.pScope, scope, T.pScopeHelp),
       f("ref", T.pAuthRef, ref),
@@ -149,10 +168,14 @@
       err,
       h("div", { class: "form-actions" },
         h("button", { type: "submit", class: "btn-primary" }, h("span", {}, T.save)),
-        h("button", { type: "button", class: "btn", onclick: () => render() }, T.cancel)));
+        h("button", { type: "button", class: "btn", onclick: () => render() }, T.cancel),
+        p ? delBtn(p) : null));
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      if (!name.value.trim()) { err.textContent = T.pName; err.hidden = false; name.focus(); return; }
+      if (!name.value.trim()) {
+        nameErr.hidden = false; name.setAttribute("aria-invalid", "true"); name.setAttribute("aria-describedby", "pname-err"); name.focus(); return;
+      }
+      nameErr.hidden = true; name.removeAttribute("aria-invalid");
       if (ok.checked && !lines(scope).length) { err.textContent = T.authNeedsScope; err.hidden = false; scope.focus(); return; }
       try {
         const saved = await api("/api/projects/save", { id: p?.id, name: name.value, client: client.value, sites: lines(sites),
@@ -162,6 +185,7 @@
       } catch (e) { err.textContent = e.message; err.hidden = false; }
     });
     $("#projects").replaceChildren(form);
+    $("#new-project").hidden = true; // one primary action at a time
     name.focus();
   }
 

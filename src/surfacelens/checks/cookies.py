@@ -8,6 +8,7 @@ from ..models import Finding, Measurement, Severity
 from . import Context, check
 
 SESSION_HINT = re.compile(r"sess|sid|auth|token|jwt|login|remember", re.I)
+CSRF_HINT = re.compile(r"csrf|xsrf", re.I)
 
 
 def parse_set_cookie(header: str) -> tuple[str, dict[str, str]]:
@@ -24,7 +25,8 @@ def evaluate_cookie(header: str, is_https: bool) -> list[Finding]:
     name, attrs = parse_set_cookie(header)
     if not name:
         return []
-    sensitive = bool(SESSION_HINT.search(name))
+    # CSRF tokens (XSRF-TOKEN, csrftoken) are meant to be read by scripts: never ask for HttpOnly on them
+    sensitive = bool(SESSION_HINT.search(name)) and not CSRF_HINT.search(name)
     bump = 1 if sensitive else 0
     out: list[Finding] = []
 

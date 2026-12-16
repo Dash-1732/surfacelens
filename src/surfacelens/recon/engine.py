@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
+from ..checks import follow_same_site
 from ..dns import DnsError, DohResolver
 from ..http import HttpClient
 from ..models import Finding, Severity
@@ -103,7 +104,18 @@ def run_recon(
     target = parse_target(domain)
     domain = target.host
     dns = dns or DohResolver()
-    http = http or HttpClient(timeout=8)
+    # without an injected client, web requests only reach public addresses (rebinding guard); a private
+    # host is contacted only when the user put it in an authorised scope
+    public_http = http or HttpClient(timeout=8, public_only=True)
+    lab_http = http or HttpClient(timeout=8)
+
+    def client_for(h: Host):
+        private = any(not _public(a) for a in h.addresses)
+        if not private:
+            return public_http
+        return lab_http if scope is not None and host_in_scope(h.name, scope) else None
+
+    http = public_http
     res = ReconResult(domain=domain, started_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
     say = progress or (lambda *_: None)
 
@@ -128,14 +140,17 @@ def run_recon(
     if "tech" in steps:
 
         def fp(h: Host) -> tuple[str, list[Technology]]:
+            client = client_for(h)
+            if client is None:  # resolves to a private address outside any authorised scope
+                return h.name, []
             if h.name == domain and target.port not in (80, 443):  # an explicit port was given
                 try:
-                    return h.name, fingerprint(http.get(target.origin + "/"))
+                    return h.name, fingerprint(follow_same_site(client, target.origin + "/"))
                 except OSError:
                     pass
             for scheme in ("https", "http"):
                 try:
-                    return h.name, fingerprint(http.get(f"{scheme}://{h.name}/"))
+                    return h.name, fingerprint(follow_same_site(client, f"{scheme}://{h.name}/"))
                 except OSError:
                     continue
             return h.name, []
@@ -178,8 +193,9 @@ def run_recon(
             h for h in allowed if not h.addresses or all(is_public_ip(a) or scope is not None for a in h.addresses)
         ]
         if allowed:
-            res.port_scan = "done" if len(allowed) == len(live) else "partial"
-            for h in allowed[:MAX_PORT_HOSTS]:
+            scanned = allowed[:MAX_PORT_HOSTS]
+            res.port_scan = "done" if len(scanned) == len(live) else "partial"
+            for h in scanned:
                 try:
                     res.ports += scan_host(h.name)
                 except (OSError, TargetError) as exc:

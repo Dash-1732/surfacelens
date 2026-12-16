@@ -14,6 +14,22 @@
     fxDetected: "detected", dnsTitle: "DNS records to publish", dnsLede: "Suggested values to fix email. Replace the report addresses with your own.",
     dnsName: "Name", dnsType: "Type", dnsValue: "Value" });
 
+  // comment lines of the generated configuration, in French (the engine writes them in English)
+  const COMMENTS_FR = {
+    "# HTTP -> HTTPS, permanent": "# HTTP -> HTTPS, redirection permanente",
+    "# inside the HTTPS server { } block": "# dans le bloc server { } HTTPS",
+    "# cookies named by the scan only (nginx 1.19.3+, proxied applications)": "# seulement les cookies relevés par le scan (nginx 1.19.3+, applications derrière proxy)",
+    "# .htaccess or <VirtualHost *:443> (needs mod_headers)": "# .htaccess ou <VirtualHost *:443> (nécessite mod_headers)",
+    "# in the main server config (not .htaccess):": "# dans la configuration principale du serveur (pas dans .htaccess) :",
+    "# Cloudflare Pages / Netlify: file _headers at the root of the published folder": "# Cloudflare Pages / Netlify : fichier _headers à la racine du dossier publié",
+    "# Cloudflare dashboard > SSL/TLS > Edge Certificates > Always Use HTTPS: On": "# Tableau de bord Cloudflare > SSL/TLS > Edge Certificates > Always Use HTTPS : On",
+    "# Other Cloudflare sites: Rules > Transform Rules > Modify Response Header": "# Autres sites Cloudflare : Rules > Transform Rules > Modify Response Header",
+    "# Caddy redirects HTTP to HTTPS automatically": "# Caddy redirige automatiquement HTTP vers HTTPS",
+    "<!-- needs the URL Rewrite module -->": "<!-- nécessite le module URL Rewrite -->",
+  };
+  const localise = (code) => SL.lang() !== "fr" ? code
+    : Object.entries(COMMENTS_FR).reduce((acc, [en, fr]) => acc.split(en).join(fr), code);
+
   const LABELS = { nginx: "Nginx", apache: "Apache", iis: "IIS", cloudflare: "Cloudflare / Netlify", caddy: "Caddy" };
 
   function copyBtn(getText) {
@@ -31,20 +47,30 @@
     if (!fx || !fx.servers) return null;
     const T = SL.t();
     let active = fx.server || "nginx";
-    const code = h("pre", { class: "code" });
-    const tabs = h("div", { class: "tabs", role: "tablist" });
-    const draw = () => {
-      code.textContent = fx.servers[active];
-      tabs.replaceChildren(...Object.keys(fx.servers).map((k) => h("button", {
-        type: "button", role: "tab", "aria-selected": String(k === active), class: "tab" + (k === active ? " on" : ""),
-        onclick: () => { active = k; draw(); } }, LABELS[k], k === fx.server ? h("small", {}, " · " + T.fxDetected) : null)));
+    const uid = `fx-${r.id || "x"}`;
+    const code = h("pre", { class: "code", role: "tabpanel", id: `${uid}-panel`, tabindex: "0" });
+    const tabs = h("div", { class: "tabs", role: "tablist", "aria-label": T.fxTitle });
+    const keys = Object.keys(fx.servers);
+    const draw = (focus = false) => {
+      code.textContent = localise(fx.servers[active]);
+      code.setAttribute("aria-labelledby", `${uid}-${active}`);
+      tabs.replaceChildren(...keys.map((k) => h("button", {
+        type: "button", role: "tab", id: `${uid}-${k}`, "aria-controls": `${uid}-panel`,
+        "aria-selected": String(k === active), tabindex: k === active ? "0" : "-1", class: "tab" + (k === active ? " on" : ""),
+        onclick: () => { active = k; draw(true); },
+        onkeydown: (ev) => {
+          const i = keys.indexOf(active), next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: keys.length - 1 }[ev.key];
+          if (next === undefined) return;
+          ev.preventDefault(); active = keys[(next + keys.length) % keys.length]; draw(true);
+        } }, LABELS[k], k === fx.server ? h("small", {}, " · " + T.fxDetected) : null)));
+      if (focus) tabs.querySelector('[aria-selected="true"]').focus();
     };
     draw();
     const cspCode = h("pre", { class: "code wrap" }, fx.csp);
     return h("div", { class: "section" },
       h("div", { class: "section-head" }, h("h2", {}, T.fxTitle)),
       h("p", { class: "quiet fx-lede" }, T.fxLede),
-      h("div", { class: "panel fx" }, h("div", { class: "fx-bar" }, tabs, copyBtn(() => fx.servers[active])), code),
+      h("div", { class: "panel fx" }, h("div", { class: "fx-bar" }, tabs, copyBtn(() => localise(fx.servers[active]))), code),
       fx.headers.some((x) => x.name === "Content-Security-Policy") ? h("div", { class: "panel fx fx-csp" },
         h("div", { class: "fx-bar" }, h("strong", {}, T.fxCsp), copyBtn(() => fx.csp)),
         h("p", { class: "quiet" }, T.fxCspLede), cspCode,
@@ -58,8 +84,13 @@
     const noMail = !m.mx.length;
     if (ids.has("dns.spf.missing") || ids.has("dns.spf.pass_all") || ids.has("dns.spf.weak_all"))
       out.push([d, "TXT", noMail ? "v=spf1 -all" : "v=spf1 mx include:<votre-fournisseur> -all"]);
-    if (ids.has("dns.dmarc.missing") || ids.has("dns.dmarc.monitor_only") || ids.has("mail.dmarc.no_reports") || ids.has("mail.dmarc.partial"))
-      out.push([`_dmarc.${d}`, "TXT", noMail ? "v=DMARC1; p=reject" : `v=DMARC1; p=quarantine; rua=mailto:dmarc@${d}; adkim=s; aspf=s`]);
+    if (ids.has("dns.dmarc.missing") || ids.has("dns.dmarc.monitor_only") || ids.has("mail.dmarc.no_reports") || ids.has("mail.dmarc.partial")) {
+      // never weaken an existing policy: p=reject stays reject, quarantine stays at least quarantine
+      const current = (m.dmarc && m.dmarc.policy) || "none";
+      const policy = noMail ? "reject" : current === "reject" ? "reject" : "quarantine";
+      const rua = m.dmarc && m.dmarc.rua ? m.dmarc.rua : `mailto:dmarc@${d}`;
+      out.push([`_dmarc.${d}`, "TXT", `v=DMARC1; p=${policy}; rua=${rua}`]);
+    }
     if (ids.has("mail.mta_sts.missing")) {
       out.push([`_mta-sts.${d}`, "TXT", `v=STSv1; id=${new Date().toISOString().slice(0, 10).replaceAll("-", "")}`]);
       out.push([`https://mta-sts.${d}/.well-known/mta-sts.txt`, "HTTPS",

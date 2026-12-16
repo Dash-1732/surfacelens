@@ -16,6 +16,7 @@ import os
 import secrets
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -40,6 +41,7 @@ HISTORY_FILE = DATA_DIR / "history.json"
 HISTORY_MAX = 50
 TOKEN = secrets.token_urlsafe(24)
 IDLE_EXIT_S = 180
+MAX_POST = 256 * 1024
 LAST_SEEN = [time.monotonic()]
 
 CSP = (
@@ -75,18 +77,26 @@ class Store:
         self.path = path
         self.lock = threading.Lock()
         self.jobs: dict[str, dict] = {}
-        try:
-            self.items: list[dict] = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            self.items = []
+        self.items: list[dict] = []
+        if path.exists():
+            try:
+                self.items = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                # keep the unreadable file aside instead of overwriting it with the next scan
+                path.replace(path.with_name(f"{path.stem}.corrupt-{int(time.time())}{path.suffix}"))
+
+    def _save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.items, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, self.path)  # atomic: a crash mid-write never truncates the history
 
     def add(self, result, project: str = "") -> str:
         rid = uuid.uuid4().hex[:12]
         with self.lock:
             self.items.insert(0, {"id": rid, "project": project, **result.to_dict()})
             del self.items[HISTORY_MAX:]
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(self.items, ensure_ascii=False), encoding="utf-8")
+            self._save()
         return rid
 
     def get(self, rid: str) -> dict | None:
@@ -95,7 +105,7 @@ class Store:
     def delete(self, rid: str) -> None:
         with self.lock:
             self.items = [i for i in self.items if i["id"] != rid]
-            self.path.write_text(json.dumps(self.items, ensure_ascii=False), encoding="utf-8")
+            self._save()
 
     def recon_summaries(self) -> list[dict]:
         return [
@@ -265,7 +275,11 @@ def make_handler(app: App):
                 if not cur:
                     return self._json(404, {"error": "not found"})
                 older = [
-                    i for i in app.store.items if i["target"] == cur["target"] and i["started_at"] < cur["started_at"]
+                    i
+                    for i in app.store.items
+                    if i["target"] == cur["target"]
+                    and i["started_at"] < cur["started_at"]
+                    and set(i.get("checks_run", [])) == set(cur.get("checks_run", []))  # same checks only
                 ]
                 return self._json(200, diff_scans(older[0], cur) | {"previous": older[0]["id"]} if older else {})
             if path == "/api/history":
@@ -305,7 +319,14 @@ def make_handler(app: App):
         def do_POST(self) -> None:
             if not self._host_ok() or not self._token_ok():
                 return self._json(403, {"error": "forbidden"})
-            length = min(int(self.headers.get("Content-Length") or 0), 8192)
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return self._json(400, {"error": "bad request"})
+            if length < 0:
+                return self._json(400, {"error": "bad request"})
+            if length > MAX_POST:
+                return self._json(413, {"error": "request too large"})
             try:
                 data = json.loads(self.rfile.read(length) or b"{}")
             except ValueError:
@@ -350,6 +371,15 @@ def make_handler(app: App):
                 if data.get("open", True) and hasattr(os, "startfile"):
                     os.startfile(out)  # noqa: S606 (our own freshly written PDF)
                 return self._json(200, {"path": str(out)})
+            if self.path == "/api/reveal":  # show a generated report in Explorer; only inside the reports folder
+                from .report.client import REPORTS_DIR
+
+                target = Path(str(data.get("path", ""))).resolve()
+                if not target.is_file() or REPORTS_DIR.resolve() not in target.parents:
+                    return self._json(403, {"error": "forbidden"})
+                if sys.platform == "win32":
+                    subprocess.Popen(["explorer", f"/select,{target}"])  # noqa: S603, S607 (checked path, system tool)
+                return self._json(200, {"ok": True})
             if self.path == "/api/monitors/save":
                 try:
                     return self._json(200, asdict(app.monitors.upsert(data)))

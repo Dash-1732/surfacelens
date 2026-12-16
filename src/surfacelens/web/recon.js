@@ -15,7 +15,10 @@
     rPortPartial: "Scan de ports limité aux hôtes de votre périmètre autorisé.",
     rNoResolve: "ne répond pas", rPast: "Audits précédents", rOpen: "Ouvrir", rErrors: "Étapes incomplètes",
     rNoFindings: "Aucun problème relevé sur l'inventaire.", rHostsN: (n) => `${n} hôte${n > 1 ? "s" : ""}`,
-    rDangerous: "à risque",
+    rDangerous: "à risque", rLiveN: (n) => `${n} actif${n > 1 ? "s" : ""}`, rFindN: (n) => `${n} problème${n > 1 ? "s" : ""}`,
+    rBack: "Audits précédents", reconEmpty: "Entrez un domaine, par exemple exemple.com.",
+    rVerdict: { critical: "Problème critique sur le domaine : à corriger immédiatement.", high: "Exposition sérieuse : corrigez les points élevés en priorité.",
+      medium: "Plusieurs faiblesses à corriger dans le mois.", low: "Bon niveau : quelques améliorations simples.", none: "Rien à signaler sur l'inventaire du domaine." },
   });
   Object.assign(SL.UI.en, {
     navRecon: "Domain audit", reconTitle: "Domain audit",
@@ -28,7 +31,10 @@
     rPortPartial: "Port scan limited to the hosts in your authorised scope.",
     rNoResolve: "does not resolve", rPast: "Previous audits", rOpen: "Open", rErrors: "Incomplete steps",
     rNoFindings: "No issue found in the inventory.", rHostsN: (n) => `${n} host${n > 1 ? "s" : ""}`,
-    rDangerous: "risky",
+    rDangerous: "risky", rLiveN: (n) => `${n} live`, rFindN: (n) => `${n} issue${n > 1 ? "s" : ""}`,
+    rBack: "Previous audits", reconEmpty: "Enter a domain, for example example.com.",
+    rVerdict: { critical: "Critical problem on the domain: fix it now.", high: "Serious exposure: fix the high items first.",
+      medium: "Several weaknesses to fix within the month.", low: "Good level: a few simple improvements.", none: "Nothing to report in the domain inventory." },
   });
   const t = () => SL.t();
   // French text for reconnaissance findings (the engine writes English).
@@ -49,7 +55,7 @@
     if (!m) return null;
     const t2 = f.title.match(/^(.+) \(port (\d+)\) is reachable (from the Internet|on the network) on (.+)$/);
     if (!t2) return null;
-    return { title: `${t2[1]} (port ${t2[2]}) accessible ${t2[3] === "on the network" ? "sur le réseau" : "depuis Internet"} sur ${t2[4]}`,
+    return { title: `${t2[1]} (port ${t2[2]}) accessible ${t2[3] === "on the network" ? "sur le réseau" : "depuis Internet"} (${t2[4]})`,
       description: PORT_FR[m[1]] || f.description,
       remediation: "Fermez le port au pare-feu, ou réservez-le à un VPN ou à une liste d'adresses autorisées." };
   });
@@ -105,17 +111,22 @@
     r.ports.forEach((p) => (portsBy[p.host] = portsBy[p.host] || []).push(p));
     const risky = r.ports.filter((p) => p.dangerous).length;
     const portNote = r.port_scan === "skipped" ? T.rPortSkipped : r.port_scan === "partial" ? T.rPortPartial : "";
+    const worst = ["critical", "high", "medium", "low", "info"].find((s) => r.findings.some((f) => f.severity === s));
+    const level = worst === "info" || !worst ? (worst ? "low" : "none") : worst;
+    const tone = { critical: "bad", high: "bad", medium: "warn", low: "", none: "ok" }[level];
 
     stage().replaceChildren(...[
+      h("button", { type: "button", class: "link-back", onclick: () => { current = null; past(true); } }, "← ", T.rBack),
       h("div", { class: "panel recon-head" },
         h("div", {}, h("h2", { class: "mono-host" }, r.domain),
+          h("p", { class: `verdict tone-${level}` }, T.rVerdict[level]),
           h("p", { class: "quiet" }, `${new Date(r.started_at).toLocaleString(SL.lang())} · ${SL.num ? SL.num(r.duration_s) : r.duration_s} s`),
           SL.reportButton({ recons: [r.id] })),
         h("div", { class: "rtiles" },
-          tile(r.hosts.length, T.rHosts, `${live.length} ${T.rLive}`),
+          tile(r.hosts.length, T.rHosts, T.rLiveN(live.length)),
           tile(techCount, T.rTech),
           tile(r.port_scan === "skipped" ? "—" : r.ports.length, T.rPorts, risky ? `${risky} ${T.rDangerous}` : "", risky ? "bad" : ""),
-          tile(r.findings.length, T.rFindings, "", r.findings.length ? "warn" : "ok"))),
+          tile(r.findings.length, T.rFindings, worst ? T.sev[worst] : "", tone))),
       portNote ? h("p", { class: "scope-hint no recon-note" }, portNote) : null,
       r.errors.length ? h("p", { class: "scope-hint recon-note" }, `${T.rErrors} : ${r.errors.join(" · ")}`) : null,
       SL.reconMap ? SL.reconMap(r) : null,
@@ -139,9 +150,10 @@
           })))))].filter(Boolean));
   }
 
-  async function past() {
+  async function past(force = false) {
     const items = await api("/api/recon").catch(() => []);
-    if (!items.length || stage().querySelector(".recon-head") || busy) return;
+    if (busy || (!force && stage().querySelector(".recon-head"))) return;
+    if (!items.length) return stage().replaceChildren();
     const T = t();
     stage().replaceChildren(h("div", { class: "section" },
       h("div", { class: "section-head" }, h("h2", {}, T.rPast), h("span", { class: "n" }, String(items.length))),
@@ -150,7 +162,7 @@
           h("td", { class: "site" }, i.domain),
           h("td", { class: "when" }, new Date(i.started_at).toLocaleString(SL.lang())),
           h("td", {}, T.rHostsN(i.hosts)),
-          h("td", {}, `${i.findings} ${T.rFindings.toLowerCase()}`),
+          h("td", {}, T.rFindN(i.findings)),
           h("td", {}, h("div", { class: "row-actions" },
             h("button", { type: "button", class: "icon-btn", onclick: async () => render(await api(`/api/recon/${i.id}`)) }, T.rOpen))))))))));
   }
@@ -160,26 +172,35 @@
     if (busy) return;
     const input = $("#recon-domain"), err = $("#recon-error"), btn = $("#recon-btn");
     const domain = input.value.trim();
-    if (!domain) { err.textContent = t().emptyTarget; err.hidden = false; input.focus(); return; }
-    err.hidden = true;
+    if (!domain) { err.textContent = t().reconEmpty; err.hidden = false; input.setAttribute("aria-invalid", "true"); input.focus(); return; }
+    err.hidden = true; input.removeAttribute("aria-invalid");
     busy = true; btn.disabled = true;
     try {
-      const { job } = await api("/api/recon", { domain, project: $("#project-select").value });
+      const { job } = await api("/api/recon", { domain, project: $("#recon-project").value });
       running(domain, { done: [] });
       for (;;) {
         await new Promise((res) => setTimeout(res, 400));
         const j = await api(`/api/job/${job}`);
         if (j.status === "running") { running(domain, j); continue; }
-        if (j.status === "error") { stage().replaceChildren(h("div", { class: "panel alert", role: "alert" }, icon("alert"), h("div", {}, h("strong", {}, t().failed), h("p", {}, j.error)))); break; }
+        if (j.status === "error") { fail(j.error); break; }
         render(await api(`/api/recon/${j.result}`));
         break;
       }
     } catch (e) {
-      stage().replaceChildren(h("div", { class: "panel alert", role: "alert" }, h("p", {}, e.message)));
+      fail(e.message);
     } finally { busy = false; btn.disabled = false; }
   });
+  const fail = (msg) => stage().replaceChildren(h("div", { class: "panel alert", role: "alert" }, icon("alert"),
+    h("div", {}, h("strong", {}, t().failed), h("p", {}, msg), h("p", {}, t().retry))));
+
+  // the audit has its own project picker, filled from the same list as the scan form
+  function syncProjects() {
+    const src = $("#project-select"), dst = $("#recon-project"), keep = dst.value;
+    dst.replaceChildren(...[...src.options].map((o) => h("option", { value: o.value }, o.textContent)));
+    dst.value = [...dst.options].some((o) => o.value === keep) ? keep : "";
+  }
 
   SL.openRecon = async (id) => { SL.setView("recon"); render(await api(`/api/recon/${id}`)); };
-  SL.onView.recon = () => { if (!current) past(); };
-  SL.onLang.push(() => { if (current && !$("#view-recon").hidden) render(current); });
+  SL.onView.recon = () => { syncProjects(); if (!current) past(); };
+  SL.onLang.push(() => { syncProjects(); if (current && !$("#view-recon").hidden) render(current); });
 })();

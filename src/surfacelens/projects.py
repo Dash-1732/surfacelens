@@ -21,6 +21,9 @@ DATA_DIR = Path(os.environ.get("SURFACELENS_HOME") or Path.home() / ".surfacelen
 PATTERN = re.compile(r"^(\*\.)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9-]{1,63}$|^\d{1,3}(\.\d{1,3}){3}$")
 
 
+SECOND_LEVEL = {"co", "com", "net", "org", "ac", "gov", "gouv", "edu", "nom", "ltd", "plc"}
+
+
 class ScopeError(PermissionError):
     """Raised when an active test targets a host outside every authorised scope."""
 
@@ -30,6 +33,11 @@ def normalise_pattern(raw: str) -> str:
     p = re.sub(r"^[a-z]+://", "", p).split("/")[0].split(":")[0]
     if not p or not PATTERN.match(p):
         raise ValueError(f"invalid scope entry: {raw!r} (use example.com or *.example.com)")
+    if p.startswith("*."):
+        labels = p[2:].split(".")
+        # *.com or *.co.ma would authorise active tests on a whole public suffix
+        if len(labels) < 2 or (len(labels) == 2 and labels[0] in SECOND_LEVEL):
+            raise ValueError(f"scope too broad: {raw!r} (name a domain you are authorised for, e.g. *.example.com)")
     return p
 
 

@@ -6,11 +6,15 @@
   Object.assign(SL.UI.fr, { mapTitle: "Carte de la surface d'attaque", mapHint: "Survolez ou sélectionnez un élément. Molette pour zoomer, glisser pour déplacer.",
     mapReset: "Recentrer", mapMail: "Messagerie", mapLook: "Imitateurs", mapMore: (n) => `+${n} autres`,
     mapKinds: { domain: "Domaine", host: "Hôte", tech: "Technologie", port: "Port ouvert", mx: "Serveur de messagerie", look: "Domaine imitateur", group: "Groupe" },
-    mapLegend: [["risk", "À risque"], ["warn", "À surveiller"], ["ok", "Exposé"], ["dead", "Ne répond pas"]], mapPick: "Sélectionnez un élément de la carte pour voir son détail." });
+    mapLegend: [["risk", "À risque"], ["warn", "À surveiller"], ["ok", "Exposé"], ["dead", "Ne répond pas"]], mapPick: "Sélectionnez un élément de la carte pour voir son détail.",
+    techCat: { "web server": "serveur web", language: "langage", "JavaScript library": "bibliothèque JavaScript", "JavaScript framework": "framework JavaScript",
+      hosting: "hébergement", "site builder": "créateur de site", analytics: "mesure d'audience" },
+    mapKeys: "Flèches pour passer d'un élément à l'autre." });
   Object.assign(SL.UI.en, { mapTitle: "Attack-surface map", mapHint: "Hover or select an item. Scroll to zoom, drag to pan.",
     mapReset: "Recenter", mapMail: "Mail", mapLook: "Lookalikes", mapMore: (n) => `+${n} more`,
     mapKinds: { domain: "Domain", host: "Host", tech: "Technology", port: "Open port", mx: "Mail server", look: "Lookalike domain", group: "Group" },
-    mapLegend: [["risk", "At risk"], ["warn", "Watch"], ["ok", "Exposed"], ["dead", "Not resolving"]], mapPick: "Select an item on the map to see its details." });
+    mapLegend: [["risk", "At risk"], ["warn", "Watch"], ["ok", "Exposed"], ["dead", "Not resolving"]], mapPick: "Select an item on the map to see its details.", techCat: {},
+    mapKeys: "Arrow keys move between items." });
 
   const NS = "http://www.w3.org/2000/svg";
   const s = (tag, attrs = {}, ...kids) => {
@@ -51,7 +55,7 @@
         ...(r.technologies[ho.name] || []).map((t) => {
           const tv = vulns.filter((v) => v.technology === t.name), w = Math.max(0, ...tv.map((v) => SEVRANK[v.severity]));
           return { kind: "tech", label: t.version ? `${t.name} ${t.version}` : t.name, tone: w >= 3 ? "risk" : w ? "warn" : "ok",
-            info: [t.category, tv.length ? tv.map((v) => v.cve || v.id).slice(0, 6).join(", ") : "", t.evidence].filter(Boolean) };
+            info: [T.techCat[t.category] || t.category, tv.length ? tv.map((v) => v.cve || v.id).slice(0, 6).join(", ") : "", t.evidence].filter(Boolean) };
         }),
       ];
       const spread = Math.min(step * 0.8, 0.22 * leaves.length);
@@ -123,14 +127,23 @@
         : vertical ? s("text", { y: cy < 0 ? -big - 7 : big + 15, "text-anchor": "middle", class: `lbl ${n.kind}` }, lbl)
           : s("text", { x: (cx > 0 ? 1 : -1) * (big + 7), y: 4, "text-anchor": cx > 0 ? "start" : "end", class: `lbl ${n.kind}` }, lbl);
       const g = s("g", { class: `node k-${n.kind} tone-${n.tone}`, transform: `translate(${n.x.toFixed(1)} ${n.y.toFixed(1)})`,
-        tabindex: "0", role: "button", "aria-label": `${T.mapKinds[n.kind]} ${n.full || n.label}` }, shape, text);
+        tabindex: n.kind === "domain" ? "0" : "-1", role: "button", "aria-label": `${T.mapKinds[n.kind]} ${n.full || n.label}` }, shape, text);
       g._n = n;
       g.addEventListener("mouseenter", () => { focus(n, true); show(n); });
       g.addEventListener("mouseleave", () => { focus(n, false); if (selected) show(selected); });
       g.addEventListener("focus", () => { focus(n, true); show(n); });
       g.addEventListener("blur", () => focus(n, false));
       g.addEventListener("click", () => { selected = n; nodeEls.forEach((el) => el.classList.toggle("sel", el._n === n)); show(n); });
-      g.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); g.dispatchEvent(new Event("click")); } });
+      g.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); g.dispatchEvent(new Event("click")); return; }
+        // one tab stop for the whole map; arrows walk the nodes (roving tabindex)
+        const i = nodeEls.indexOf(g), last = nodeEls.length - 1;
+        const next = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: last }[ev.key];
+        if (next === undefined) return;
+        ev.preventDefault();
+        const to = nodeEls[(next + nodeEls.length) % nodeEls.length];
+        g.setAttribute("tabindex", "-1"); to.setAttribute("tabindex", "0"); to.focus();
+      });
       return g;
     });
     svg.append(rings, s("g", {}, edgeEls), s("g", {}, nodeEls));
@@ -162,6 +175,6 @@
         h("div", { class: "map-canvas" }, svg),
         h("aside", { class: "map-side" }, detail,
           h("ul", { class: "map-legend" }, T.mapLegend.map(([k, l]) => h("li", {}, h("i", { class: `tone-${k}` }), l))),
-          h("p", { class: "map-hint" }, T.mapHint))));
+          h("p", { class: "map-hint" }, T.mapHint, " ", T.mapKeys))));
   };
 })();
