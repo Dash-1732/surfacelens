@@ -59,6 +59,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{c.name:<12} {'active ' if c.active else 'passive'}  {c.description}")
         return EXIT_OK
 
+    if args.targets == ["monitor"]:  # headless pass for the Windows scheduled task
+        from .monitor import run_due
+        from .ui import App, already_running
+
+        if already_running(args.port):  # the open app runs monitors itself and owns the history files
+            return EXIT_OK
+        app = App(allow_private=True)
+        print(f"{run_due(app, app.monitors)} monitor(s) run")
+        return EXIT_OK
     if args.targets in (["ui"], ["app"]):
         from .ui import serve
 

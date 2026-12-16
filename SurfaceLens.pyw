@@ -7,4 +7,4 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
 from surfacelens.cli import main  # noqa: E402
 
-main(["app", "--allow-private"])
+main(sys.argv[1:] if sys.argv[1:] == ["monitor"] else ["app", "--allow-private"])

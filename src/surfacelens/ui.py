@@ -13,13 +13,13 @@ from __future__ import annotations
 
 import json
 import secrets
-from dataclasses import asdict
 import shutil
 import subprocess
 import threading
 import time
 import uuid
 import webbrowser
+from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -28,6 +28,8 @@ from urllib.request import urlopen
 from . import __version__
 from .checks import load_all
 from .models import ScanResult
+from .monitor import (MonitorStore, diff_scans, load_settings, run_due, save_settings, send_alert, task_set,
+                      task_status)
 from .projects import DATA_DIR, ProjectStore, ScopeError
 from .report import RENDERERS
 from .scanner import ScanOptions, scan
@@ -42,7 +44,7 @@ LAST_SEEN = [time.monotonic()]
 
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
        "font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-STATIC = {"/app.js": "application/javascript", "/projects.js": "application/javascript", "/recon.js": "application/javascript", "/vulns.js": "application/javascript", "/mail.js": "application/javascript", "/map.js": "application/javascript", "/fixes.js": "application/javascript", "/app.css": "text/css", "/fr.json": "application/json"}
+STATIC = {"/app.js": "application/javascript", "/projects.js": "application/javascript", "/recon.js": "application/javascript", "/vulns.js": "application/javascript", "/mail.js": "application/javascript", "/map.js": "application/javascript", "/fixes.js": "application/javascript", "/monitor.js": "application/javascript", "/app.css": "text/css", "/fr.json": "application/json"}
 EXPORTS = {"html": ("text/html", "html"), "json": ("application/json", "json"), "md": ("text/markdown", "md"),
            "sarif": ("application/sarif+json", "sarif")}
 
@@ -94,6 +96,22 @@ class App:
         self.projects = projects or ProjectStore()
         self.recon = Store(DATA_DIR / "recon.json")
         self.recon.jobs = self.store.jobs  # one job table for both kinds
+        self.monitors = MonitorStore()
+        self.monitor_busy = threading.Lock()
+
+    def run_due_monitors(self) -> None:
+        if self.monitor_busy.acquire(blocking=False):  # never two monitor passes at once
+            try:
+                run_due(self, self.monitors)
+            finally:
+                self.monitor_busy.release()
+
+    def monitors_payload(self) -> dict:
+        s = load_settings(self.monitors.base)
+        return {"monitors": [asdict(m) for m in self.monitors.items], "events": self.monitors.events[:60],
+                "settings": {"windows": s.get("windows", True), "telegram_chat": s.get("telegram_chat", ""),
+                             "has_token": bool(s.get("telegram_token")), "lang": s.get("lang", "fr")},
+                "task": task_status()}
 
     def scope(self) -> list[str]:
         return [s for p in self.projects.list() for s in p.active_scope()]
@@ -197,6 +215,14 @@ def make_handler(app: App):
                 return self._send(200, (WEB / path.lstrip("/")).read_bytes(), STATIC[path])
             if path == "/favicon.svg":
                 return self._send(200, (WEB / "icon.svg").read_bytes(), "image/svg+xml")
+            if path == "/api/monitors":
+                return self._json(200, app.monitors_payload())
+            if path.startswith("/api/compare/"):
+                cur = app.store.get(path.rsplit("/", 1)[1])
+                if not cur:
+                    return self._json(404, {"error": "not found"})
+                older = [i for i in app.store.items if i["target"] == cur["target"] and i["started_at"] < cur["started_at"]]
+                return self._json(200, diff_scans(older[0], cur) | {"previous": older[0]["id"]} if older else {})
             if path == "/api/history":
                 return self._json(200, app.store.summaries())
             if path == "/api/recon":
@@ -261,6 +287,36 @@ def make_handler(app: App):
             if self.path == "/api/projects/delete":
                 app.projects.delete(str(data.get("id", "")))
                 return self._json(200, {"ok": True})
+            if self.path == "/api/monitors/save":
+                try:
+                    return self._json(200, asdict(app.monitors.upsert(data)))
+                except ValueError as exc:
+                    return self._json(400, {"error": str(exc)})
+            if self.path == "/api/monitors/delete":
+                app.monitors.delete(str(data.get("id", "")))
+                return self._json(200, {"ok": True})
+            if self.path == "/api/monitors/run":
+                m = next((x for x in app.monitors.items if x.id == data.get("id")), None)
+                if not m:
+                    return self._json(404, {"error": "not found"})
+                m.last_run = ""  # due now
+                threading.Thread(target=app.run_due_monitors, daemon=True).start()
+                return self._json(202, {"ok": True})
+            if self.path == "/api/settings/save":
+                old = load_settings(app.monitors.base)
+                if not str(data.get("telegram_token", "")).strip():
+                    data["telegram_token"] = old.get("telegram_token", "")  # the token is never sent back to the page
+                save_settings(data, app.monitors.base)
+                return self._json(200, app.monitors_payload()["settings"])
+            if self.path == "/api/settings/test":
+                s = load_settings(app.monitors.base)
+                fr = s.get("lang", "fr") == "fr"
+                sent = send_alert("SurfaceLens", "Test de notification : les alertes fonctionnent." if fr
+                                  else "Test notification: alerts are working.", s)
+                return self._json(200, {"sent": sent})
+            if self.path == "/api/task":
+                ok = task_set(bool(data.get("enabled")))
+                return self._json(200 if ok else 500, {"ok": ok, "task": task_status()})
             if self.path == "/api/delete":
                 app.store.delete(str(data.get("id", "")))
                 return self._json(200, {"ok": True})
@@ -303,6 +359,12 @@ def serve(port: int = 8765, open_browser: bool = True, allow_private: bool = Fal
         return
     app = App(allow_private=allow_private)
     httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
+
+    def scheduler() -> None:
+        while True:
+            app.run_due_monitors()
+            time.sleep(60)
+    threading.Thread(target=scheduler, daemon=True).start()
     if app_mode:
         def watchdog() -> None:
             while True:

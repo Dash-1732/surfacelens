@@ -302,7 +302,8 @@
 
     const errs = r.errors.length ? h("p", { class: "errors" }, `${T.checkErrors} : `, r.errors.map((e) => `${e.check} (${e.message})`).join(" · ")) : null;
     const extra = (SL.resultSections || []).map((fn) => fn(r)).filter(Boolean);
-    stage.replaceChildren(head, measures || "", findings, ...extra, na || "", errs || "");
+    const top = extra.filter((e) => e.classList.contains("cmp")); // comparison right under the grade
+    stage.replaceChildren(head, ...top, measures || "", findings, ...extra.filter((e) => !top.includes(e)), na || "", errs || "");
   }
 
   function renderError(msg, code) {
@@ -427,5 +428,6 @@
   $$(".lang button").forEach((b) => b.addEventListener("click", () => { lang = b.dataset.lang; localStorage.setItem("sl-lang", lang); applyLang(); }));
   fetch("/fr.json").then((r) => r.json()).then((d) => { FR = d; applyLang(); }).catch(applyLang);
   api("/api/history").then((h) => updateCount(h.length)).catch(() => {});
+  document.addEventListener("DOMContentLoaded", applyLang); // extension scripts add their strings after boot
   setInterval(() => fetch("/api/ping").catch(() => {}), 60000); // keeps the desktop instance alive while open
 })();
