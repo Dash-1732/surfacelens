@@ -9,20 +9,20 @@ from ..models import ScanResult, Severity
 
 STYLE = """
 :root{--bg:#0f1115;--card:#171a21;--line:#262b36;--ink:#e6e8ee;--dim:#8b93a7;
---critical:#ff4d6d;--high:#ff7a45;--medium:#f5c04a;--low:#4cc9f0;--info:#7a8194;--ok:#3ddc97}
+--critical:#ff4d6d;--high:#ff7a45;--medium:#f5c04a;--low:#4cc9f0;--info:#9aa1b4;--ok:#3ddc97}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
 font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:980px;margin:0 auto;padding:40px 24px 64px}
-h1{font-size:22px;margin:0 0 4px}h2{font-size:18px;margin:36px 0 12px;word-break:break-all}
+h1{font-size:30px;margin:0 0 6px}h2{font-size:24px;margin:40px 0 12px;word-break:break-all}
 .meta{color:var(--dim);font-size:13px}
 .summary{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:16px 0 8px}
 .grade{font:700 44px/1 ui-monospace,monospace;width:84px;height:84px;display:grid;place-items:center;
 border-radius:14px;border:2px solid currentColor}
 .g-A,.g-B{color:var(--ok)}.g-C,.g-D{color:var(--medium)}.g-E,.g-F{color:var(--critical)}
 .pill{font:600 12px/1 ui-monospace,monospace;padding:5px 9px;border-radius:999px;border:1px solid var(--line)}
-.finding{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--sev);
+.finding{background:color-mix(in srgb,var(--sev) 6%,var(--card));border:1px solid color-mix(in srgb,var(--sev) 35%,var(--line));
 border-radius:10px;padding:14px 16px;margin:10px 0}
-.finding h3{margin:0 0 6px;font-size:15px}.finding p{margin:4px 0;color:#c9cdd8}
+.finding h3{margin:0 0 6px;font-size:19px;line-height:1.35}.finding p{margin:4px 0;color:#c9cdd8}
 .sev{font:700 11px/1 ui-monospace,monospace;letter-spacing:.06em;color:var(--sev);margin-right:8px}
 code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:#0b0d11;border:1px solid var(--line);
 padding:2px 6px;border-radius:6px;word-break:break-all}
