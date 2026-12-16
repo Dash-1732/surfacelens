@@ -179,7 +179,7 @@ td{border-bottom:1px solid #e1e6ee;padding:2mm;vertical-align:top}tr{break-insid
 .cover-kpis{display:flex;gap:4mm;margin-top:8mm}.cover-kpis div{border-top:2px solid #0d1726;padding-top:2mm;min-width:28mm}
 .cover-kpis b{display:block;font-size:20pt;line-height:1.1}.cover-kpis span{font-size:9pt;color:#4a5a73}
 .sev{display:inline-block;font:700 7.5pt "Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.05em;padding:1mm 2mm;border-radius:1mm;color:#fff;white-space:nowrap}
-.s-critical{background:#c62845}.s-high{background:#d4572a}.s-medium{background:#b7791f}.s-low{background:#3b6fc4}.s-info{background:#6b7a90}
+.s-critical{background:#c62845}.s-high{background:#b23f17}.s-medium{background:#8a5a0f}.s-low{background:#2f5fae}.s-info{background:#56637a}
 .finding{border:1px solid #d5dce6;border-left:4px solid var(--c);border-radius:2mm;padding:3mm 4mm;margin:3mm 0;break-inside:avoid}
 .finding h4{margin:0 0 1.5mm;font-size:11pt;display:flex;gap:3mm;align-items:baseline}
 .finding p{margin:1mm 0}.finding .k{font-weight:600;color:#33445e}

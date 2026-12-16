@@ -4,7 +4,7 @@
   const SL = window.SL;
   const { h, icon } = SL;
   Object.assign(SL.UI.fr, { mTitle: "Sécurité des e-mails", mControls: (a, b) => `${a} contrôle${a > 1 ? "s" : ""} sur ${b}`,
-    mControlsLabel: "contrôles en place", mMx: "Serveurs de messagerie", mNoMx: "aucun : le domaine ne reçoit pas d'e-mails", mMissing: "absent",
+    mControlsLabel: "contrôles en place", mState: { ok: "en place", warn: "à renforcer", bad: "absent", na: "sans objet" }, mMx: "Serveurs de messagerie", mNoMx: "aucun : le domaine ne reçoit pas d'e-mails", mMissing: "absent",
     mLookups: (n) => `${n} requête${n > 1 ? "s" : ""} DNS sur 10`, mPolicy: "politique", mSelectors: "sélecteurs trouvés",
     mNotFound: "non trouvé sur les sélecteurs courants", mMode: "mode", mOptional: "facultatif",
     mPlatform: (p) => `Domaine hébergé par ${p} : la messagerie et les domaines imitateurs relèvent du domaine de la plateforme.`,
@@ -13,7 +13,7 @@
     lKinds: { omission: "lettre oubliée", repetition: "lettre doublée", transposition: "lettres inversées", keyboard: "touche voisine",
       homoglyph: "caractère ressemblant", hyphenation: "tiret ajouté", "other TLD": "autre extension", "added word": "mot ajouté" } });
   Object.assign(SL.UI.en, { mTitle: "Email security", mControls: (a, b) => `${a} of ${b} controls`,
-    mControlsLabel: "controls in place", mMx: "Mail servers", mNoMx: "none: the domain receives no email", mMissing: "missing",
+    mControlsLabel: "controls in place", mState: { ok: "in place", warn: "to strengthen", bad: "missing", na: "not applicable" }, mMx: "Mail servers", mNoMx: "none: the domain receives no email", mMissing: "missing",
     mLookups: (n) => `${n} of 10 DNS lookups`, mPolicy: "policy", mSelectors: "selectors found",
     mNotFound: "not found on common selectors", mMode: "mode", mOptional: "optional",
     mPlatform: (p) => `Domain hosted by ${p}: email and lookalike domains belong to the platform's domain.`,
@@ -24,7 +24,8 @@
 
   function row(label, state, value, detail) {
     return h("div", { class: `mrow ${state}` },
-      h("span", { class: "mstate" }, state === "ok" ? icon("check") : h("i")),
+      h("span", { class: "mstate", title: SL.t().mState[state] }, state === "ok" ? icon("check") : h("i"),
+        h("span", { class: "sr" }, SL.t().mState[state])),
       h("span", { class: "mlabel" }, label),
       h("span", { class: "mval" }, value, detail ? h("small", {}, detail) : null));
   }
