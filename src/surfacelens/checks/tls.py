@@ -6,7 +6,7 @@ import socket
 import ssl
 from datetime import datetime, timezone
 
-from ..models import Finding, Severity
+from ..models import Finding, Measurement, Severity
 from . import Context, check
 
 EXPIRY_WARN_DAYS = 21
@@ -79,7 +79,18 @@ def run(ctx: Context) -> list[Finding]:
     try:
         with _connect(t.host, t.port, strict, timeout) as s:
             version = s.version() or "unknown"
-            findings += evaluate_certificate(s.getpeercert())
+            cert = s.getpeercert()
+            findings += evaluate_certificate(cert)
+        days = (datetime.fromtimestamp(ssl.cert_time_to_seconds(cert["notAfter"]), timezone.utc)
+                - datetime.now(timezone.utc)).days
+        ctx.measure(Measurement(
+            id="tls.cert_days", label="Certificate validity left", value=days, display=f"{days} d",
+            ref_text=f">= {EXPIRY_WARN_DAYS} d", status="ok" if days >= EXPIRY_WARN_DAYS else ("warn" if days >= 0 else "bad"),
+            scale=(0, 365), ref=(EXPIRY_WARN_DAYS, 365), unit="days"))
+        rank = {"TLSv1.3": 3, "TLSv1.2": 2, "TLSv1.1": 1, "TLSv1": 0}.get(version, 0)
+        ctx.measure(Measurement(
+            id="tls.protocol_version", label="Negotiated TLS version", value=rank, display=version.replace("v", " "),
+            ref_text="TLS 1.2 or 1.3", status="ok" if rank >= 2 else "bad", scale=(0, 3), ref=(2, 3)))
     except ssl.SSLCertVerificationError as exc:
         reason = exc.verify_message or str(exc)
         expired = "expired" in reason.lower()

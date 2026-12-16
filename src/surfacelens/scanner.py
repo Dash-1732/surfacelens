@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
 from .checks import Check, Context, load_all
@@ -35,7 +35,8 @@ def select_checks(opts: ScanOptions) -> list[Check]:
 
 
 def scan(raw_target: str, opts: ScanOptions | None = None, *, http: HttpClient | None = None,
-         dns: DohResolver | None = None) -> ScanResult:
+         dns: DohResolver | None = None, on_progress=None) -> ScanResult:
+    """Run a scan. ``on_progress(check_name, done, total)`` is called as each check finishes."""
     opts = opts or ScanOptions()
     target: Target = parse_target(raw_target)
     if not opts.allow_private:
@@ -61,14 +62,22 @@ def scan(raw_target: str, opts: ScanOptions | None = None, *, http: HttpClient |
 
     raw = []
     with ThreadPoolExecutor(max_workers=opts.workers) as pool:
-        for findings, error in pool.map(run_one, checks):
+        for done, (check, (findings, error)) in enumerate(zip(checks, pool.map(run_one, checks)), 1):
             raw.extend(findings)
             if error:
                 result.errors.append(error)
+            if on_progress:
+                on_progress(check.name, done, len(checks))
 
     profile = build_profile(target.host, ctx.home.text, ctx.home.header_all("Set-Cookie"))
     result.profile = profile.summary
     result.findings, skipped = apply_profile(raw, profile)
     result.not_applicable = [(n.finding, n.reason) for n in skipped]
+    managed = profile.platform is not None
+    order = ["tls", "headers", "cookies", "exposure", "dns"]
+    result.measurements = sorted(
+        (replace(m, status="na", ref_text=f"{m.ref_text} (managed by {profile.platform})")
+         if managed and m.id.startswith(("dns.", "tls.protocol")) else m for m in ctx.measurements),
+        key=lambda m: (order.index(m.id.split(".")[0]) if m.id.split(".")[0] in order else 99, m.id))
     result.duration_s = time.monotonic() - started
     return result

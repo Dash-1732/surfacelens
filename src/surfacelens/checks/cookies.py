@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from ..models import Finding, Severity
+from ..models import Finding, Measurement, Severity
 from . import Context, check
 
 SESSION_HINT = re.compile(r"sess|sid|auth|token|jwt|login|remember", re.I)
@@ -57,6 +57,14 @@ def evaluate_cookie(header: str, is_https: bool) -> list[Finding]:
 def run(ctx: Context) -> list[Finding]:
     https = ctx.target.scheme == "https"
     findings: list[Finding] = []
-    for header in ctx.home.header_all("Set-Cookie"):
+    headers = ctx.home.header_all("Set-Cookie")
+    weak = 0
+    for header in headers:
+        issues = [f for f in evaluate_cookie(header, https) if f.severity > Severity.INFO]
+        weak += bool(issues)
         findings += evaluate_cookie(header, https)
+    if headers:
+        ctx.measure(Measurement(
+            id="cookies.weak", label="Cookies missing protections", value=weak, display=f"{weak} / {len(headers)}",
+            ref_text="0", status="ok" if weak == 0 else "warn", scale=(0, len(headers)), ref=(0, 0)))
     return findings

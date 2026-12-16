@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from ..models import Finding, Severity
+from ..models import Finding, Measurement, Severity
 from . import Context, check
 
 MAIL_REFS = ("https://www.cisa.gov/sites/default/files/publications/emailauthentication.pdf",)
@@ -81,8 +81,22 @@ def run(ctx: Context) -> list[Finding]:
     domain = ctx.target.registrable_domain
     if all(c.isdigit() or c == "." for c in domain):
         return []
-    findings = evaluate_spf(ctx.dns.query(domain, "TXT").records, domain)
-    findings += evaluate_dmarc(ctx.dns.query(f"_dmarc.{domain}", "TXT").records, domain)
+    txt = ctx.dns.query(domain, "TXT").records
+    dmarc_txt = ctx.dns.query(f"_dmarc.{domain}", "TXT").records
+    findings = evaluate_spf(txt, domain)
+    findings += evaluate_dmarc(dmarc_txt, domain)
+    spf = next((r.lower() for r in txt if r.lower().startswith("v=spf1")), "")
+    spf_level = 2 if spf.rstrip().endswith("-all") else 1 if spf.rstrip().endswith("~all") else 0
+    ctx.measure(Measurement(
+        id="dns.spf", label="SPF default policy", value=spf_level,
+        display={2: "-all", 1: "~all", 0: "missing" if not spf else "weak"}[spf_level], ref_text="-all (strict)",
+        status="ok" if spf_level == 2 else "warn" if spf_level == 1 else "bad", scale=(0, 2), ref=(2, 2)))
+    dm = next((r.lower().replace(" ", "") for r in dmarc_txt if r.lower().replace(" ", "").startswith("v=dmarc1")), "")
+    policy = next((p.split("=", 1)[1] for p in dm.split(";") if p.startswith("p=")), "missing" if not dm else "none")
+    level = {"reject": 2, "quarantine": 1}.get(policy, 0)
+    ctx.measure(Measurement(
+        id="dns.dmarc", label="DMARC policy", value=level, display=f"p={policy}" if dm else "missing",
+        ref_text="p=reject", status="ok" if level == 2 else "warn" if level == 1 else "bad", scale=(0, 2), ref=(2, 2)))
     findings = downgrade_if_no_mail(findings, bool(ctx.dns.query(domain, "MX").records))
     a = ctx.dns.query(domain, "A")
     if not a.authenticated:

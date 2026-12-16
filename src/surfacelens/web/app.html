@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="sl-token" content="__TOKEN__">
+<meta name="sl-version" content="__VERSION__">
+<meta name="color-scheme" content="dark">
+<title>SurfaceLens</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main" data-i18n="skip">Aller au contenu</a>
+<div class="app">
+  <aside class="rail" aria-label="SurfaceLens">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="14" cy="14" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M8.5 14h11M14 8.5v11" stroke="currentColor" stroke-width="1.4" opacity=".55"/><path d="M20.8 20.8 27 27" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+      <span>SurfaceLens</span>
+    </div>
+    <nav class="nav">
+      <button type="button" class="nav-item" data-view="scan" aria-current="page">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m13.2 13.2 4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span data-i18n="navScan">Nouveau scan</span>
+      </button>
+      <button type="button" class="nav-item" data-view="history">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 6v4.2l2.8 1.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span data-i18n="navHistory">Historique</span>
+        <span class="count" id="history-count" hidden></span>
+      </button>
+    </nav>
+    <div class="rail-foot">
+      <div class="lang" role="group" aria-label="Langue / Language">
+        <button type="button" data-lang="fr" aria-pressed="true">FR</button>
+        <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+      <p class="version">v__VERSION__</p>
+    </div>
+  </aside>
+
+  <main id="main" tabindex="-1">
+    <section class="view" id="view-scan">
+      <header class="page-head">
+        <h1 data-i18n="scanTitle">Analyser un site</h1>
+        <p class="lede" data-i18n="scanLede">Entrez l'adresse d'un site. SurfaceLens mesure ce qu'il expose à Internet et vous dit quoi corriger en premier.</p>
+      </header>
+
+      <form class="scan-form" id="scan-form" novalidate>
+        <label class="sr" for="target" data-i18n="targetLabel">Site à analyser</label>
+        <div class="field">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2.5 10h15M10 2.5c2.2 2.2 3.2 4.7 3.2 7.5s-1 5.3-3.2 7.5M10 2.5C7.8 4.7 6.8 7.2 6.8 10s1 5.3 3.2 7.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+          <input id="target" name="target" type="text" inputmode="url" autocomplete="url" spellcheck="false"
+                 placeholder="exemple.com" required aria-describedby="target-error">
+          <button type="submit" class="btn-primary" id="scan-btn"><span data-i18n="scanBtn">Scanner</span></button>
+        </div>
+        <p class="form-error" id="target-error" role="alert" hidden></p>
+        <label class="opt">
+          <input type="checkbox" id="active">
+          <span><strong data-i18n="activeTitle">Contrôles actifs</strong> <span data-i18n="activeText">: recherche de fichiers exposés, test CORS et méthode TRACE. À utiliser uniquement sur un site que vous êtes autorisé à tester.</span></span>
+        </label>
+      </form>
+
+      <div id="stage" aria-live="polite"></div>
+    </section>
+
+    <section class="view" id="view-history" hidden>
+      <header class="page-head">
+        <h1 data-i18n="historyTitle">Historique des scans</h1>
+        <p class="lede" data-i18n="historyLede">Les 50 derniers scans, enregistrés sur cet ordinateur uniquement.</p>
+      </header>
+      <div id="history"></div>
+    </section>
+  </main>
+</div>
+</body>
+</html>

@@ -42,6 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--allow-private", action="store_true", help="allow private/loopback targets (your own lab)")
     p.add_argument("--list-checks", action="store_true", help="list available checks and exit")
     p.add_argument("--port", type=int, default=8765, help="port for 'ui' (default 8765)")
+    p.add_argument("--no-open", action="store_true", help="with 'ui': do not open a window")
     p.add_argument("--version", action="version", version=f"surfacelens {__version__}")
     return p
 
@@ -61,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.targets == ["ui"]:
         from .ui import serve
 
-        serve(port=args.port, allow_private=args.allow_private)
+        serve(port=args.port, allow_private=args.allow_private, open_browser=not args.no_open)
         return EXIT_OK
 
     targets = list(args.targets)

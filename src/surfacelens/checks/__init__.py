@@ -8,12 +8,13 @@ page visit (probing paths, forged headers); they only run with ``--active``.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+import threading
+from dataclasses import dataclass, field
 from functools import cached_property
 
 from ..dns import DohResolver
 from ..http import HttpClient, Response
-from ..models import Finding
+from ..models import Finding, Measurement
 from ..target import Target
 
 
@@ -22,6 +23,12 @@ class Context:
     target: Target
     http: HttpClient
     dns: DohResolver
+    measurements: list[Measurement] = field(default_factory=list)
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def measure(self, m: Measurement) -> None:
+        with self._lock:
+            self.measurements.append(m)
 
     @cached_property
     def home(self) -> Response:

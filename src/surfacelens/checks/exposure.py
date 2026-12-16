@@ -11,7 +11,7 @@ import re
 import secrets
 from dataclasses import dataclass
 
-from ..models import Finding, Severity
+from ..models import Finding, Measurement, Severity
 from . import Context, check
 
 
@@ -61,4 +61,8 @@ def run(ctx: Context) -> list[Finding]:
             remediation=f"Remove {probe.path} from the web root and block dot-files at the server.",
             evidence=f"GET {probe.path} -> 200, content matches", cwe=probe.cwe,
         ))
+    ctx.measure(Measurement(
+        id="exposure.files", label="Sensitive files exposed", value=len(findings),
+        display=f"{len(findings)} / {len(PROBES)}", ref_text="0",
+        status="ok" if not findings else "bad", scale=(0, len(PROBES)), ref=(0, 0)))
     return findings

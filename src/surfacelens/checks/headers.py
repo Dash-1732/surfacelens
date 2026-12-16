@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from ..models import Finding, Severity
+from ..models import Finding, Measurement, Severity
 from . import Context, check
 
 OWASP_HEADERS = "https://owasp.org/www-project-secure-headers/"
@@ -81,7 +81,16 @@ def analyse_hsts(value: str | None, is_https: bool) -> list[Finding]:
 @check("headers", description="Security headers (HSTS, CSP, framing, MIME sniffing, referrer, permissions)")
 def run(ctx: Context) -> list[Finding]:
     r = ctx.home
-    findings = analyse_hsts(r.header("Strict-Transport-Security"), ctx.target.scheme == "https")
+    hsts = r.header("Strict-Transport-Security")
+    findings = analyse_hsts(hsts, ctx.target.scheme == "https")
+    m = re.search(r"max-age\s*=\s*\"?(\d+)", hsts or "", re.I)
+    age = int(m.group(1)) if m else 0
+    year = 31_536_000
+    ctx.measure(Measurement(
+        id="headers.hsts_age", label="HSTS max-age", value=age,
+        display=f"{age / 86400:.0f} d" if age else "absent", ref_text=">= 180 d",
+        status="ok" if age >= HSTS_MIN_AGE else ("warn" if age else "bad"),
+        scale=(0, 2 * year), ref=(HSTS_MIN_AGE, 2 * year), unit="seconds"))
 
     csp = r.header("Content-Security-Policy")
     if csp is None:
@@ -116,6 +125,17 @@ def run(ctx: Context) -> list[Finding]:
             description="Full URLs, including tokens in query strings, can leak to third parties.",
             remediation="Send Referrer-Policy: strict-origin-when-cross-origin (or no-referrer).", cwe=200,
         ))
+    present = sum(1 for h in ("Strict-Transport-Security", "Content-Security-Policy", "X-Content-Type-Options",
+                              "Referrer-Policy", "Permissions-Policy") if r.header(h)) + (1 if frame_ok else 0)
+    ctx.measure(Measurement(
+        id="headers.coverage", label="Security headers present", value=present, display=f"{present} / 6",
+        ref_text="6 / 6", status="ok" if present == 6 else ("warn" if present >= 4 else "bad"),
+        scale=(0, 6), ref=(6, 6)))
+    csp_issues = 0 if csp is None else len(analyse_csp(csp))
+    ctx.measure(Measurement(
+        id="headers.csp_issues", label="CSP weaknesses", value=None if csp is None else csp_issues,
+        display="no policy" if csp is None else str(csp_issues), ref_text="0",
+        status="bad" if csp is None else ("ok" if csp_issues == 0 else "warn"), scale=(0, 5), ref=(0, 0)))
     if r.header("Permissions-Policy") is None:
         findings.append(Finding(
             id="headers.permissions.missing", title="Permissions-Policy is missing", severity=Severity.INFO,
