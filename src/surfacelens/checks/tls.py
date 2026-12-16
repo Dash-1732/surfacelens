@@ -85,7 +85,7 @@ def run(ctx: Context) -> list[Finding]:
                 - datetime.now(timezone.utc)).days
         ctx.measure(Measurement(
             id="tls.cert_days", label="Certificate validity left", value=days, display=f"{days} d",
-            ref_text=f">= {EXPIRY_WARN_DAYS} d", status="ok" if days >= EXPIRY_WARN_DAYS else ("warn" if days >= 0 else "bad"),
+            ref_text=f"≥ {EXPIRY_WARN_DAYS} d", status="ok" if days >= EXPIRY_WARN_DAYS else ("warn" if days >= 0 else "bad"),
             scale=(0, 365), ref=(EXPIRY_WARN_DAYS, 365), unit="days"))
         rank = {"TLSv1.3": 3, "TLSv1.2": 2, "TLSv1.1": 1, "TLSv1": 0}.get(version, 0)
         ctx.measure(Measurement(

@@ -76,7 +76,8 @@ def scan(raw_target: str, opts: ScanOptions | None = None, *, http: HttpClient |
     managed = profile.platform is not None
     order = ["tls", "headers", "cookies", "exposure", "dns"]
     result.measurements = sorted(
-        (replace(m, status="na", ref_text=f"{m.ref_text} (managed by {profile.platform})")
+        (replace(m, status=m.status if m.status == "ok" else "na",
+                 ref_text=f"{m.ref_text} (managed by {profile.platform})")
          if managed and m.id.startswith(("dns.", "tls.protocol")) else m for m in ctx.measurements),
         key=lambda m: (order.index(m.id.split(".")[0]) if m.id.split(".")[0] in order else 99, m.id))
     result.duration_s = time.monotonic() - started

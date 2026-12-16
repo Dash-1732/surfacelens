@@ -88,7 +88,7 @@ def run(ctx: Context) -> list[Finding]:
     year = 31_536_000
     ctx.measure(Measurement(
         id="headers.hsts_age", label="HSTS max-age", value=age,
-        display=f"{age / 86400:.0f} d" if age else "absent", ref_text=">= 180 d",
+        display=f"{age / 86400:.0f} d" if age else "absent", ref_text="≥ 180 d",
         status="ok" if age >= HSTS_MIN_AGE else ("warn" if age else "bad"),
         scale=(0, 2 * year), ref=(HSTS_MIN_AGE, 2 * year), unit="seconds"))
 

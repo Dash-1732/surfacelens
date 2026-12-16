@@ -36,9 +36,12 @@
         "web application with a login form": "application web avec formulaire de connexion", on: "sur" },
       managed: (p) => `géré par ${p}, pas par le propriétaire du site`,
       historyEmpty: "Aucun scan pour l'instant. Lancez votre premier scan depuis « Nouveau scan ».",
-      open: "Ouvrir", del: "Supprimer", date: "Date", grade: "Note", score: "Score", issues: "Problèmes",
+      open: "Ouvrir", del: "Supprimer", confirmDel: "Confirmer ?", date: "Date", grade: "Note", score: "Score", issues: "Problèmes",
       failed: "Le scan n'a pas pu aboutir", retry: "Vérifiez l'adresse et votre connexion, puis réessayez.",
       checkErrors: "Contrôles en erreur",
+      checkNames: { tls: "Chiffrement TLS", headers: "En-têtes de sécurité", cookies: "Cookies", transport: "Redirection HTTPS",
+        disclosure: "Fuite d'informations", dns: "DNS et e-mail", securitytxt: "Contact sécurité", exposure: "Fichiers exposés",
+        cors: "Politique CORS", methods: "Méthodes HTTP" },
       checksInfo: {
         tls: "Certificat, expiration, versions de TLS", headers: "En-têtes de sécurité et analyse de la CSP",
         cookies: "Attributs Secure, HttpOnly, SameSite", transport: "Redirection de HTTP vers HTTPS",
@@ -76,9 +79,12 @@
       profiles: null,
       managed: (p) => `managed by ${p}, not by the site owner`,
       historyEmpty: "No scans yet. Run your first one from “New scan”.",
-      open: "Open", del: "Delete", date: "Date", grade: "Grade", score: "Score", issues: "Issues",
+      open: "Open", del: "Delete", confirmDel: "Confirm?", date: "Date", grade: "Grade", score: "Score", issues: "Issues",
       failed: "The scan could not complete", retry: "Check the address and your connection, then try again.",
       checkErrors: "Checks with errors",
+      checkNames: { tls: "TLS encryption", headers: "Security headers", cookies: "Cookies", transport: "HTTPS redirect",
+        disclosure: "Information leaks", dns: "DNS and email", securitytxt: "Security contact", exposure: "Exposed files",
+        cors: "CORS policy", methods: "HTTP methods" },
       checksInfo: {
         tls: "Certificate, expiry, TLS versions", headers: "Security headers and CSP analysis",
         cookies: "Secure, HttpOnly, SameSite flags", transport: "HTTP to HTTPS redirect",
@@ -181,7 +187,8 @@
         h("div", { class: "section-head" }, h("h2", {}, t().whatTitle), h("span", { class: "n" }, `${CHECKS.length} ${t().checks}`)),
         h("div", { class: "checks-wrap" }, h("div", { class: "checks-grid" }, CHECKS.map(([name, act]) =>
           h("div", { class: "check-cell" },
-            h("div", { class: "name" }, h("span", {}, name), h("span", { class: "mode-tag" + (act ? " active" : "") }, act ? t().active : t().passive)),
+            h("div", { class: "name" }, h("span", {}, t().checkNames[name]), h("span", { class: "mode-tag" + (act ? " active" : "") }, act ? t().active : t().passive)),
+            h("code", { class: "cid" }, name),
             h("p", {}, t().checksInfo[name])))))));
   }
 
@@ -189,12 +196,13 @@
     const done = new Set(job.done);
     const names = CHECKS.filter(([, a]) => $("#active").checked || !a).map(([n]) => n);
     const nextName = names.find((n) => !done.has(n));
-    const pct = Math.round((job.done.length / Math.max(job.total, 1)) * 100);
+    const total = job.total || names.length; // server sets total once the scan starts
+    const pct = Math.round((job.done.length / total) * 100);
     stage.replaceChildren(
       h("div", { class: "panel progress", "aria-busy": "true" },
         h("div", { class: "progress-top" },
           h("span", { class: "target" }, target),
-          h("span", { class: "tally" }, `${t().running} · ${job.done.length} ${t().of} ${job.total}`)),
+          h("span", { class: "tally" }, `${t().running} · ${job.done.length} ${t().of} ${total}`)),
         h("div", { class: "track", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct) },
           h("i", { style: `width:${pct}%` })),
         h("ul", { class: "steps" }, names.map((n) =>
@@ -202,18 +210,35 @@
             done.has(n) ? icon("check") : h("span", { class: "dot" }), n)))));
   }
 
+  const d = () => (lang === "fr" ? " j" : " d");
+  const SCALE_LABELS = {
+    "tls.cert_days": () => ["0", "365" + d()],
+    "tls.protocol_version": () => ["TLS 1.0", "TLS 1.3"],
+    "headers.hsts_age": () => ["0", "730" + d()],
+    "dns.spf": () => [lang === "fr" ? "aucun" : "none", "-all"],
+    "dns.dmarc": () => ["none", "reject"],
+  };
+  const num = (x, digits = 1) => Number(x).toLocaleString(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
   function bar(m) {
     const [lo, hi] = m.scale, span = hi - lo || 1;
     const pos = (v) => Math.min(100, Math.max(0, ((v - lo) / span) * 100));
     const band = h("span", { class: "band" });
     band.style.left = pos(m.ref[0]) + "%";
-    band.style.width = Math.max(1.5, pos(m.ref[1]) - pos(m.ref[0])) + "%";
+    band.style.width = (pos(m.ref[1]) - pos(m.ref[0])) + "%";
+    if (m.ref[0] === m.ref[1]) band.classList.add("point");
     const mk = h("span", { class: "mk" });
     // no value at all (e.g. no CSP) is the worst case: pin the marker off the far end
     const target = m.value == null ? (m.status === "bad" ? 100 : 0) : pos(m.value);
     requestAnimationFrame(() => requestAnimationFrame(() => (mk.style.left = target + "%")));
-    return h("div", { class: `bar ${m.status}`, role: "img", "aria-label": `${fmtDisplay(m.display)} / ${refText(m)}` }, band, mk);
+    const [a, b] = SCALE_LABELS[m.id] ? SCALE_LABELS[m.id]() : [String(lo), String(hi)];
+    return h("div", { class: "barwrap" },
+      h("div", { class: `bar ${m.status}`, role: "img", "aria-label": `${fmtDisplay(m.display)} / ${refText(m)}` }, band, mk),
+      h("div", { class: "ends", "aria-hidden": "true" }, h("span", {}, a), h("span", {}, b)));
   }
+
+  // allow line breaks only after "/" so a host name never splits mid-word
+  const breakUrl = (u) => u.split(/(?<=\/)/).flatMap((part, i) => (i ? [h("wbr"), part] : [part]));
 
   function renderResult(r) {
     current = r;
@@ -227,10 +252,10 @@
         h("div", { class: "score" }, `${r.score}`, h("small", {}, " / 100")),
         h("p", { class: "verdict" }, T.verdict(r)),
         h("dl", { class: "meta-grid" },
-          h("dt", {}, T.target), h("dd", { class: "mono" }, r.target),
+          h("dt", {}, T.target), h("dd", { class: "mono url" }, breakUrl(r.target)),
           h("dt", {}, T.profile), h("dd", {}, trProfile(r.profile)),
           h("dt", {}, T.sampled), h("dd", {}, new Date(r.started_at).toLocaleString(lang)),
-          h("dt", {}, T.duration), h("dd", {}, `${r.duration_s.toFixed(1)} s · ${r.checks_run.length} ${T.checks}`))),
+          h("dt", {}, T.duration), h("dd", {}, `${num(r.duration_s)} s · ${r.checks_run.length} ${T.checks}`))),
       h("div", { class: "actions" },
         h("button", { type: "button", class: "btn", onclick: () => { renderIdle(); $("#target").focus(); $("#target").select(); } }, icon("plus"), T.newScan),
         h("span", { class: "sr" }, T.export),
@@ -296,12 +321,20 @@
         h("td", { class: "when" }, new Date(i.started_at).toLocaleString(lang)),
         h("td", {}, h("span", { class: `mini-grade g-${i.grade}` }, i.grade)),
         h("td", { class: "val" }, `${i.score}/100`),
-        h("td", {}, Object.entries(i.counts).reverse().filter(([k, n]) => n && k !== "info").map(([k, n]) =>
-          h("span", { class: "pill", style: `color:var(--${k});margin-right:4px` }, h("b"), n))),
+        h("td", {}, h("div", { class: "pills-inline" }, Object.entries(i.counts).reverse().filter(([, n]) => n).map(([k, n]) =>
+          h("span", { class: "pill", style: `color:var(--${k})`, title: `${n} ${T.sev[k].toLowerCase()}` }, h("b"), `${n} ${T.sev[k].toLowerCase()}`)))),
         h("td", {}, h("div", { class: "row-actions" },
           h("button", { type: "button", class: "icon-btn", onclick: () => openResult(i.id) }, T.open),
           h("button", { type: "button", class: "icon-btn danger", "aria-label": `${T.del} ${i.target}`,
-            onclick: async () => { await api("/api/delete", { id: i.id }); renderHistory(); } }, T.del)))))))));
+            onclick: async (ev) => {
+              const btn = ev.currentTarget;
+              if (!btn.dataset.armed) { // first click arms, second click deletes
+                btn.dataset.armed = "1"; btn.textContent = T.confirmDel;
+                setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = T.del; } }, 3500);
+                return;
+              }
+              await api("/api/delete", { id: i.id }); renderHistory();
+            } }, T.del)))))))));
   }
 
   function updateCount(n) {
