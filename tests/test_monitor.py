@@ -50,6 +50,18 @@ class DiffTests(unittest.TestCase):
         self.assertTrue(is_alert(d))
 
 
+class PrivateTargetTests(unittest.TestCase):
+    def test_unattended_run_refuses_private_target_outside_scope(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            app = App(allow_private=True, store=Store(base / "history.json"), projects=ProjectStore(base / "p.json"))
+            app.monitors = MonitorStore(base)
+            app.monitors.items.append(Monitor(target="http://127.0.0.1:9"))
+            run_due(app, app.monitors)
+            self.assertIn("not a public address", app.monitors.items[0].last_change.get("error", ""))
+            self.assertEqual(app.store.items, [])
+
+
 class StoreTests(unittest.TestCase):
     def test_due_and_validation(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -74,6 +86,7 @@ class RunTests(unittest.TestCase):
                 app = App(
                     allow_private=True, store=Store(base / "history.json"), projects=ProjectStore(base / "p.json")
                 )
+                app.projects.upsert({"name": "Lab", "scope": ["127.0.0.1"], "authorized": True})
                 app.monitors = MonitorStore(base)
                 app.monitors.items.append(Monitor(target=f"http://127.0.0.1:{port}"))
                 with mock.patch.object(monitor, "send_alert") as alert:

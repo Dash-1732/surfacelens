@@ -113,8 +113,15 @@ def check_osv(techs: dict[str, list[Technology]], post=_post, get=_get) -> list[
         key: [v["id"] for v in r.get("vulns", [])] for key, r in zip(distinct, res.get("results", []), strict=False)
     }
     wanted = sorted({i for ids in ids_by.values() for i in ids})[:MAX_DETAILS]
+
+    def detail(vid: str) -> dict | None:
+        try:
+            return get(OSV_VULN.format(id=vid))
+        except (OSError, ValueError):  # one failed advisory must not lose the others
+            return None
+
     with ThreadPoolExecutor(max_workers=8) as pool:
-        details = dict(zip(wanted, pool.map(lambda i: get(OSV_VULN.format(id=i)), wanted), strict=True))
+        details = {k: v for k, v in zip(wanted, pool.map(detail, wanted), strict=True) if v}
     out = []
     for host, t in pairs:
         for vid in ids_by.get((t.ecosystem, t.package, t.version), []):

@@ -147,8 +147,10 @@ def run(ctx: Context) -> list[Finding]:
     txt = ctx.dns.query(domain, "TXT").records
     dmarc_txt, inherited = dmarc_lookup(ctx.dns, domain)
     findings = evaluate_spf(txt, domain)
-    findings += evaluate_dmarc(dmarc_txt, domain)
-    if inherited and dmarc_policy(dmarc_txt, subdomain=True) in ("quarantine", "reject"):
+    effective = dmarc_policy(dmarc_txt, subdomain=inherited)  # a subdomain is governed by the parent's sp=
+    # judge the policy that actually applies to this host (sp= for an inherited record)
+    findings += evaluate_dmarc([f"v=DMARC1; p={effective}"] if inherited else dmarc_txt, domain)
+    if inherited and effective in ("quarantine", "reject"):
         # the organisational domain's DMARC already rejects spoofed mail from this subdomain (RFC 7489 6.6.3)
         findings = [f for f in findings if f.id != "dns.spf.missing"]
     spf = next((r.lower() for r in txt if r.lower().startswith("v=spf1")), "")
@@ -165,15 +167,15 @@ def run(ctx: Context) -> list[Finding]:
             ref=(2, 2),
         )
     )
-    dm = next((r.lower().replace(" ", "") for r in dmarc_txt if r.lower().replace(" ", "").startswith("v=dmarc1")), "")
-    policy = next((p.split("=", 1)[1] for p in dm.split(";") if p.startswith("p=")), "missing" if not dm else "none")
+    dm = bool(dmarc_txt)
+    policy = effective
     level = {"reject": 2, "quarantine": 1}.get(policy, 0)
     ctx.measure(
         Measurement(
             id="dns.dmarc",
             label="DMARC policy",
             value=level,
-            display=f"p={policy}" if dm else "missing",
+            display=(f"sp={policy}" if inherited else f"p={policy}") if dm else "missing",
             ref_text="p=reject",
             status="ok" if level == 2 else "warn" if level == 1 else "bad",
             scale=(0, 2),

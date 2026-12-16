@@ -25,7 +25,7 @@
     monBgOff: "Inactive : les surveillances ne tournent que lorsque l'application est ouverte.",
     monBgEnable: "Activer", monBgDisable: "Désactiver", monErr: "Erreur",
     cmpTitle: "Changements depuis le scan précédent", cmpSince: (d) => `Comparé au scan du ${d}`, cmpNew: "Nouveaux problèmes",
-    cmpFixed: "Problèmes corrigés", cmpNone: "Aucun changement depuis le scan précédent.", cmpGrade: "Note",
+    cmpFixed: "Problèmes corrigés", cmpNone: "Aucun changement depuis le scan précédent.", cmpGrade: "Note", cmpFixedTag: "corrigé",
   });
   Object.assign(SL.UI.en, {
     navMonitor: "Monitoring", monTitle: "Monitoring", monNew: "Monitor a site",
@@ -49,7 +49,7 @@
     monBgOff: "Off: monitors only run while the app is open.",
     monBgEnable: "Turn on", monBgDisable: "Turn off", monErr: "Error",
     cmpTitle: "Changes since the previous scan", cmpSince: (d) => `Compared with the scan of ${d}`, cmpNew: "New issues",
-    cmpFixed: "Fixed issues", cmpNone: "No change since the previous scan.", cmpGrade: "Grade",
+    cmpFixed: "Fixed issues", cmpNone: "No change since the previous scan.", cmpGrade: "Grade", cmpFixedTag: "fixed",
   });
   const t = () => SL.t();
   const when = (s) => new Date(s).toLocaleString(SL.lang());
@@ -125,7 +125,7 @@
   function monitorRow(m) {
     const T = t();
     const lc = m.last_change || {};
-    const text = lc.stats ? changeText(lc.stats) : lc.summary;
+    const text = lc.stats ? changeText(lc.stats) : "";
     const state = lc.error ? h("span", { class: "mon-state bad", title: lc.error }, T.monErr)
       : lc.alert ? h("span", { class: "mon-state bad" }, text)
         : lc.changed ? h("span", { class: "mon-state warn" }, text)
@@ -139,6 +139,14 @@
         h("button", { type: "button", class: "icon-btn", onclick: () => { editing = m; render(); } }, T.monEdit))));
   }
 
+  // a finding in a change list: its severity badge, then its title; fixed ones carry a "fixed" tag instead
+  function evItem(f, fixed = false) {
+    const T = t();
+    return h("li", { class: fixed ? "fixed" : "" },
+      fixed ? h("span", { class: "fixed-tag" }, T.cmpFixedTag) : h("span", { class: `sev-tag sev-${f.severity}` }, T.sev[f.severity]),
+      h("span", {}, SL.trFinding(f).title));
+  }
+
   function eventRow(e) {
     const T = t(), d = e.diff;
     const open = () => (e.kind === "recon" ? SL.openRecon(e.result) : (SL.setView("scan"), SL.openResult(e.result)));
@@ -149,9 +157,9 @@
         h("button", { type: "button", class: "icon-btn btn-push", onclick: open }, T.monOpen)),
       h("ul", { class: "ev-list" },
         d.kind === "scan" && d.grade[0] !== d.grade[1] ? h("li", {}, `${T.cmpGrade} ${d.grade[0]} → ${d.grade[1]}`) : null,
-        ...d.new.slice(0, 5).map((f) => h("li", { class: "plus" }, "+ ", SL.trFinding(f).title)),
-        ...d.fixed.slice(0, 5).map((f) => h("li", { class: "minus" }, "− ", SL.trFinding(f).title)),
-        ...(d.kind === "recon" ? ["hosts", "ports", "lookalikes"].flatMap((k) => d[k].new.slice(0, 4).map((x) => h("li", { class: "plus" }, "+ ", x))) : [])));
+        ...d.new.slice(0, 5).map((f) => evItem(f)),
+        ...d.fixed.slice(0, 5).map((f) => evItem(f, true)),
+        ...(d.kind === "recon" ? ["hosts", "ports", "lookalikes"].flatMap((k) => d[k].new.slice(0, 4).map((x) => h("li", {}, h("span", { class: "ev-kind" }, T.monCount[k](1).replace(/^\+?1 /, "")), h("span", { class: "mono" }, x)))) : [])));
   }
 
   function settingsPanel() {
@@ -223,10 +231,10 @@
             d.grade[0] !== d.grade[1] ? h("strong", { class: "cmp-grade" }, ` · ${T.cmpGrade} ${d.grade[0]} → ${d.grade[1]}`) : null),
           changed ? h("div", { class: "cmp-cols" },
             h("div", {}, h("h3", {}, T.cmpNew, " ", h("span", { class: "n" }, String(d.new.length))),
-              h("ul", { class: "ev-list" }, d.new.map((f) => h("li", { class: "plus" }, "+ ", SL.trFinding(f).title)))),
+              h("ul", { class: "ev-list" }, d.new.map((f) => evItem(f)))),
             h("div", {}, h("h3", {}, T.cmpFixed, " ", h("span", { class: "n" }, String(d.fixed.length))),
-              h("ul", { class: "ev-list" }, d.fixed.map((f) => h("li", { class: "minus" }, "− ", SL.trFinding(f).title)))))
-            : h("p", {}, icon("check"), " ", T.cmpNone)));
+              h("ul", { class: "ev-list" }, d.fixed.map((f) => evItem(f, true)))))
+            : h("p", { class: "quiet" }, T.cmpNone)));
       box.hidden = false;
     }).catch(() => {});
     return box;

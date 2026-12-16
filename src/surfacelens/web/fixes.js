@@ -48,7 +48,7 @@
     const T = SL.t();
     let active = fx.server || "nginx";
     const uid = `fx-${r.id || "x"}`;
-    const code = h("pre", { class: "code", role: "tabpanel", id: `${uid}-panel`, tabindex: "0" });
+    const code = h("pre", { class: "code wrap", role: "tabpanel", id: `${uid}-panel`, tabindex: "0" });
     const tabs = h("div", { class: "tabs", role: "tablist", "aria-label": T.fxTitle });
     const keys = Object.keys(fx.servers);
     const draw = (focus = false) => {

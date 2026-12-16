@@ -12,6 +12,7 @@ import json
 import os
 import re
 import threading
+import time
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -22,6 +23,14 @@ PATTERN = re.compile(r"^(\*\.)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9-
 
 
 SECOND_LEVEL = {"co", "com", "net", "org", "ac", "gov", "gouv", "edu", "nom", "ltd", "plc"}
+
+
+def quarantine(path: Path) -> None:
+    """Keep an unreadable data file aside instead of letting the next save overwrite it."""
+    try:
+        path.replace(path.with_name(f"{path.stem}.corrupt-{int(time.time())}{path.suffix}"))
+    except OSError:
+        pass
 
 
 class ScopeError(PermissionError):
@@ -76,6 +85,8 @@ class ProjectStore:
             self.items = [Project(**p) for p in json.loads(self.path.read_text(encoding="utf-8"))]
         except (OSError, ValueError, TypeError):
             self.items = []
+            if self.path.exists():
+                quarantine(self.path)  # never overwrite recorded authorisations with an empty list
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

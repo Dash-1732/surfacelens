@@ -115,7 +115,12 @@ def scan(
         ),
         key=lambda m: (order.index(m.id.split(".")[0]) if m.id.split(".")[0] in order else 99, m.id),
     )
-    fx = render(result.findings, suggest_csp(ctx.home.text, ctx.home.url), target.host)
+    fx = render(
+        result.findings,
+        suggest_csp(ctx.home.text, ctx.home.url),
+        target.host,
+        existing_csp=ctx.home.header("Content-Security-Policy") or "",
+    )
     if fx:
         fx["server"] = detect_server(ctx.home.header("Server") or "", profile.platform)
         result.fixes = fx

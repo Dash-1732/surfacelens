@@ -30,7 +30,7 @@
     return h("div", { class: "section" },
       h("div", { class: "section-head" }, h("h2", {}, T.vTitle), h("span", { class: "n" }, String(rows.length))),
       rows.length ? h("div", { class: "panel" }, h("table", { class: "htable vulns" },
-        h("thead", {}, h("tr", {}, h("th", {}, T.vTech), h("th", {}, T.vId), h("th", {}, h("span", { class: "sr" }, T.vSev)), h("th", {}, T.vFixed))),
+        h("thead", {}, h("tr", {}, h("th", {}, T.vTech), h("th", {}, T.vId), h("th", {}, T.vSev), h("th", {}, T.vFixed))),
         h("tbody", {}, rows.map((v) => h("tr", {},
           h("td", {}, h("strong", {}, v.technology), h("span", { class: "ver" }, " " + v.version)),
           h("td", {}, h("a", { href: v.url, target: "_blank", rel: "noopener noreferrer", class: "vid" }, v.cve || v.id),

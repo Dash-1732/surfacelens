@@ -39,6 +39,7 @@ from .target import TargetError, parse_target
 WEB = Path(__file__).parent / "web"
 HISTORY_FILE = DATA_DIR / "history.json"
 HISTORY_MAX = 50
+AUTO_PER_TARGET = 20
 TOKEN = secrets.token_urlsafe(24)
 IDLE_EXIT_S = 180
 MAX_POST = 256 * 1024
@@ -91,11 +92,24 @@ class Store:
         tmp.write_text(json.dumps(self.items, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, self.path)  # atomic: a crash mid-write never truncates the history
 
-    def add(self, result, project: str = "") -> str:
+    def add(self, result, project: str = "", auto: bool = False) -> str:
         rid = uuid.uuid4().hex[:12]
         with self.lock:
-            self.items.insert(0, {"id": rid, "project": project, **result.to_dict()})
-            del self.items[HISTORY_MAX:]
+            self.items.insert(0, {"id": rid, "project": project, "auto": auto, **result.to_dict()})
+            # separate budgets: manual results (50) are never pushed out by monitor runs (20 per target)
+            kept, manual, per_target = [], 0, {}
+            for i in self.items:
+                if i.get("auto"):
+                    key = i.get("target") or i.get("domain")
+                    per_target[key] = per_target.get(key, 0) + 1
+                    if per_target[key] > AUTO_PER_TARGET:
+                        continue
+                else:
+                    manual += 1
+                    if manual > HISTORY_MAX:
+                        continue
+                kept.append(i)
+            self.items = kept
             self._save()
         return rid
 
@@ -148,11 +162,22 @@ class App:
             finally:
                 self.monitor_busy.release()
 
+    def _comparable_events(self) -> list[dict]:
+        """Drop stored scan events that compared an active scan with a passive one (older versions did)."""
+        out = []
+        for e in self.monitors.events:
+            if e.get("kind") == "scan":
+                a, b = self.store.get(e.get("previous", "")), self.store.get(e.get("result", ""))
+                if a and b and set(a.get("checks_run", [])) != set(b.get("checks_run", [])):
+                    continue
+            out.append(e)
+        return out
+
     def monitors_payload(self) -> dict:
         s = load_settings(self.monitors.base)
         return {
             "monitors": [asdict(m) for m in self.monitors.items],
-            "events": self.monitors.events[:60],
+            "events": self._comparable_events()[:60],
             "settings": {
                 "windows": s.get("windows", True),
                 "telegram_chat": s.get("telegram_chat", ""),
@@ -197,7 +222,7 @@ class App:
         return jid
 
 
-def _start_recon(app: App, domain: str, project: str) -> str:
+def _start_recon(app: App, domain: str, project: str, ports: bool = True) -> str:
     from .recon.engine import STEPS, run_recon
 
     jid = uuid.uuid4().hex[:12]
@@ -211,7 +236,8 @@ def _start_recon(app: App, domain: str, project: str) -> str:
 
     def run() -> None:
         try:
-            res = run_recon(domain, scope=app.scope(), progress=progress)
+            steps = STEPS if ports else tuple(s for s in STEPS if s != "ports")
+            res = run_recon(domain, scope=app.scope(), progress=progress, steps=steps)
             job.update(status="done", result=app.recon.add(res, project))
         except (TargetError, ValueError) as exc:
             job.update(status="error", error=str(exc))
@@ -342,7 +368,14 @@ def make_handler(app: App):
                 domain = str(data.get("domain", "")).strip()[:300]
                 if not domain:
                     return self._json(400, {"error": "empty domain"})
-                return self._json(202, {"job": _start_recon(app, domain, str(data.get("project", ""))[:20])})
+                return self._json(
+                    202,
+                    {
+                        "job": _start_recon(
+                            app, domain, str(data.get("project", ""))[:20], data.get("ports", True) is not False
+                        )
+                    },
+                )
             if self.path == "/api/recon/delete":
                 app.recon.delete(str(data.get("id", "")))
                 return self._json(200, {"ok": True})

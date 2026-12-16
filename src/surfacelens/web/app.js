@@ -25,7 +25,7 @@
       newScan: "Nouveau scan", export: "Exporter",
       sev: { critical: "CRITIQUE", high: "ÉLEVÉ", medium: "MOYEN", low: "FAIBLE", info: "INFO" },
       sevN: (k, n) => `${n} ${{ critical: "critique", high: "élevé", medium: "moyen", low: "faible", info: "info" }[k]}${n > 1 && k !== "info" ? "s" : ""}`,
-      sevShort: { critical: "crit.", high: "élevé", medium: "moyen", low: "faible", info: "info" },
+      sevShort: { critical: "critique", high: "élevé", medium: "moyen", low: "faible", info: "info" },
       verdict: (r) => {
         const c = r.counts, top = c.critical ? "critical" : c.high ? "high" : c.medium ? "medium" : null;
         if (top === "critical") return "Problème critique : à corriger immédiatement.";
@@ -71,7 +71,7 @@
       newScan: "New scan", export: "Export",
       sev: { critical: "CRITICAL", high: "HIGH", medium: "MEDIUM", low: "LOW", info: "INFO" },
       sevN: (k, n) => `${n} ${k}`,
-      sevShort: { critical: "crit.", high: "high", medium: "med.", low: "low", info: "info" },
+      sevShort: { critical: "critical", high: "high", medium: "medium", low: "low", info: "info" },
       verdict: (r) => {
         const c = r.counts, top = c.critical ? "critical" : c.high ? "high" : c.medium ? "medium" : null;
         if (top === "critical") return "Critical issue: fix it now.";
@@ -336,7 +336,7 @@
           if (!shown.length) return h("span", { class: "quiet" }, T.none);
           return h("div", { class: "pills-inline" }, shown.map(([k, n]) => {
             const label = T.sevN(k, n);
-            return h("span", { class: "pill", style: `color:var(--${k})`, title: label }, h("b"), `${n} ${T.sevShort[k]}`);
+            return h("span", { class: "pill", style: `color:var(--${k})`, title: label }, h("b"), T.sevN(k, n));
           }));
         })()),
         h("td", {}, h("div", { class: "row-actions" },
@@ -434,5 +434,11 @@
   fetch("/fr.json").then((r) => r.json()).then((d) => { FR = d; applyLang(); }).catch(applyLang);
   api("/api/history").then((h) => updateCount(h.length)).catch(() => {});
   document.addEventListener("DOMContentLoaded", applyLang); // extension scripts add their strings after boot
+  // every data table gets per-cell labels from its header, used by the stacked phone layout
+  const labelTables = (root) => root.querySelectorAll("table.htable").forEach((tb) => {
+    const heads = [...tb.querySelectorAll("thead th")].map((th) => (th.querySelector(".sr") ? "" : th.textContent.trim()));
+    tb.querySelectorAll("tbody tr").forEach((tr) => [...tr.children].forEach((td, i) => { if (heads[i]) td.dataset.label = heads[i]; }));
+  });
+  new MutationObserver(() => labelTables(document.getElementById("main"))).observe(document.getElementById("main"), { childList: true, subtree: true });
   setInterval(() => fetch("/api/ping").catch(() => {}), 60000); // keeps the desktop instance alive while open
 })();

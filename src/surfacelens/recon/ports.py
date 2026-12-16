@@ -83,12 +83,15 @@ def grab_banner(sock: socket.socket, host: str, port: int, timeout: float) -> st
         return ""
 
 
-def scan_host(host: str, ports: list[int] | None = None, timeout: float = 1.2, workers: int = 32) -> list[OpenPort]:
+def scan_host(
+    host: str, ports: list[int] | None = None, timeout: float = 1.2, workers: int = 32, address: str | None = None
+) -> list[OpenPort]:
+    """``address``: connect to this already-checked IP instead of resolving *host* again (rebinding guard)."""
     ports = ports or sorted(COMMON_PORTS)
 
     def probe(port: int) -> OpenPort | None:
         try:
-            sock = socket.create_connection((host, port), timeout=timeout)
+            sock = socket.create_connection((address or host, port), timeout=timeout)
         except OSError:
             return None
         try:

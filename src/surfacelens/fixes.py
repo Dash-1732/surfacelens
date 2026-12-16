@@ -14,7 +14,20 @@ LINK = re.compile(r"<link[^>]+>", re.I)
 HREF = re.compile(r"href=[\"']([^\"']+)", re.I)
 REL = re.compile(r"rel=[\"']([^\"']+)", re.I)
 FORM = re.compile(r"<form[^>]+action=[\"']([^\"']+)", re.I)
-INLINE_SCRIPT = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>\s*\S", re.I)
+# inline JavaScript only: a script with a nonce, or a data block (JSON-LD, templates), needs no 'unsafe-inline'
+INLINE_SCRIPT = re.compile(
+    r"<script(?![^>]*\b(?:src|nonce)=)(?![^>]*\btype=[\"']?(?!text/javascript|module)[\w/+.-]+)[^>]*>\s*\S", re.I
+)
+CSP_BASELINE = {"object-src": "'none'", "base-uri": "'self'", "frame-ancestors": "'none'"}
+
+
+def strengthen_csp(existing: str) -> str:
+    """Keep the site's own policy and only add the hardening directives it lacks."""
+    present = {p.strip().split(" ", 1)[0].lower() for p in existing.split(";") if p.strip()}
+    added = [f"{d} {v}" for d, v in CSP_BASELINE.items() if d not in present]
+    return "; ".join([existing.strip().rstrip(";")] + added) if added else existing.strip()
+
+
 INLINE_STYLE = re.compile(r"<style[\s>]|\sstyle=[\"']", re.I)
 CONNECT_HINT = re.compile(r"(?:fetch|axios\.\w+|XMLHttpRequest[^;]*open)\(\s*[\"'](https?://[^\"'/]+)", re.I)
 DIRECTIVE_OF = {
@@ -117,9 +130,11 @@ def _q(v: str, quote: str = '"') -> str:
     return v.replace(quote, "\\" + quote)
 
 
-def render(findings: list[Finding], csp: str, host: str) -> dict:
+def render(findings: list[Finding], csp: str, host: str, existing_csp: str = "") -> dict:
     """Snippets per server. Empty dict when the scan found nothing these servers can fix."""
     ids = {f.id for f in findings}
+    if existing_csp:  # never replace a policy the site already has with a broader one built from scratch
+        csp = strengthen_csp(existing_csp)
     headers = needed_headers(findings, csp)
     hide_version = "disclosure.version_headers" in ids
     redirect = "transport.no_https_redirect" in ids or "transport.redirect_temporary" in ids

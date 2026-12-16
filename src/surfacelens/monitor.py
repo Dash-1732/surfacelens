@@ -17,10 +17,10 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
-from .projects import DATA_DIR
+from .projects import DATA_DIR, host_in_scope, quarantine
 
 MONITORS_FILE = "monitors.json"
 SETTINGS_FILE = "settings.json"
@@ -61,9 +61,13 @@ class MonitorStore:
         self.items: list[Monitor] = []
         self.events: list[dict] = []
         if self.path.exists():
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            self.items = [Monitor(**m) for m in data.get("monitors", [])]
-            self.events = data.get("events", [])
+            try:
+                data = json.loads(self.path.read_text(encoding="utf-8"))
+                self.items = [Monitor(**m) for m in data.get("monitors", [])]
+                self.events = data.get("events", [])
+            except (OSError, ValueError, TypeError, AttributeError):
+                self.items, self.events = [], []
+                quarantine(self.path)
 
     def save(self) -> None:
         self.base.mkdir(parents=True, exist_ok=True)
@@ -205,7 +209,11 @@ def summary(d: dict, lang: str = "fr") -> str:
 
 def load_settings(base: Path | None = None) -> dict:
     p = (base or DATA_DIR) / SETTINGS_FILE
-    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def save_settings(data: dict, base: Path | None = None) -> dict:
@@ -217,7 +225,9 @@ def save_settings(data: dict, base: Path | None = None) -> dict:
         "telegram_chat": str(data.get("telegram_chat", "")).strip()[:40],
         "lang": "en" if data.get("lang") == "en" else "fr",
     }
-    (base / SETTINGS_FILE).write_text(json.dumps(clean, indent=1), encoding="utf-8")
+    tmp = base / (SETTINGS_FILE + ".tmp")
+    tmp.write_text(json.dumps(clean, indent=1), encoding="utf-8")
+    os.replace(tmp, base / SETTINGS_FILE)  # the scheduler may read it at the same moment
     return clean
 
 
@@ -283,16 +293,21 @@ def send_alert(text_title: str, text: str, settings: dict) -> list[str]:
 
 def run_monitor(m: Monitor, app, store: MonitorStore) -> dict | None:
     """Run one monitor through the app's stores; returns the diff against the previous run."""
-    from .recon.engine import run_recon
+    from .recon.engine import STEPS, run_recon
     from .scanner import ScanOptions, scan
 
     scope = app.scope()
     if m.kind == "recon":
-        res = run_recon(m.target, scope=scope)
+        # the port scan is the active part of an audit: it follows the monitor's "active checks" choice
+        steps = STEPS if m.active else tuple(s for s in STEPS if s != "ports")
+        res = run_recon(m.target, scope=scope, steps=steps)
         hist = app.recon
         prev = next((i for i in hist.items if i.get("domain") == res.domain), None)
     else:
-        res = scan(m.target, ScanOptions(active=m.active, allow_private=app.allow_private, scope=scope))
+        # unattended runs reach a private address only when the user put it in an authorised scope
+        host = urlsplit(m.target if "://" in m.target else f"https://{m.target}").hostname or ""
+        private_ok = app.allow_private and host_in_scope(host, scope)
+        res = scan(m.target, ScanOptions(active=m.active, allow_private=private_ok, scope=scope))
         if res.errors and res.errors[0].check == "connect":
             raise OSError(res.errors[0].message)
         hist = app.store
@@ -305,7 +320,7 @@ def run_monitor(m: Monitor, app, store: MonitorStore) -> dict | None:
             ),
             None,
         )
-    rid = hist.add(res, m.project)
+    rid = hist.add(res, m.project, auto=True)
     new = hist.get(rid)
     d = (diff_recon if m.kind == "recon" else diff_scans)(prev, new) if prev else None
     with store.lock:

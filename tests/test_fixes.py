@@ -32,6 +32,21 @@ class CspTests(unittest.TestCase):
         self.assertIn("'unsafe-inline'", suggest_csp("<script>alert(1)</script>", "https://a.io/"))
 
 
+class CspSafetyTests(unittest.TestCase):
+    def test_existing_policy_is_strengthened_not_replaced(self):
+        strict = "script-src 'nonce-abc' 'strict-dynamic'; object-src 'none'"
+        out = render(
+            [f("headers.csp.base_uri")], "default-src 'self'; script-src 'self' 'unsafe-inline'", "a.io", strict
+        )
+        self.assertEqual(out["csp"], strict + "; base-uri 'self'; frame-ancestors 'none'")
+        self.assertNotIn("unsafe-inline", out["servers"]["nginx"])
+
+    def test_nonce_and_data_scripts_are_not_inline_js(self):
+        html = '<script nonce="abc">go()</script><script type="application/ld+json">{"a":1}</script>'
+        self.assertNotIn("unsafe-inline", suggest_csp(html, "https://a.io/"))
+        self.assertIn("unsafe-inline", suggest_csp('<script type="module">go()</script>', "https://a.io/"))
+
+
 class RenderTests(unittest.TestCase):
     def test_snippets_follow_findings(self):
         out = render(

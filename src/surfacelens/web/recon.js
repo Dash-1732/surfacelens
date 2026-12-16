@@ -17,6 +17,8 @@
     rNoFindings: "Aucun problème relevé sur l'inventaire.", rHostsN: (n) => `${n} hôte${n > 1 ? "s" : ""}`,
     rDangerous: "à risque", rLiveN: (n) => `${n} actif${n > 1 ? "s" : ""}`, rFindN: (n) => `${n} problème${n > 1 ? "s" : ""}`,
     rWorst: (k) => `le plus grave : ${{ critical: "critique", high: "élevé", medium: "moyen", low: "faible", info: "info" }[k]}`,
+    rPortsSkippedShort: "non scannés",
+    reconPorts: "Scanner les ports ouverts (seulement sur votre périmètre autorisé)",
     rBack: "Audits précédents", reconEmpty: "Entrez un domaine, par exemple exemple.com.",
     rVerdict: { critical: "Problème critique sur le domaine : à corriger immédiatement.", high: "Exposition sérieuse : corrigez les points élevés en priorité.",
       medium: "Plusieurs faiblesses à corriger dans le mois.", low: "Bon niveau : quelques améliorations simples.", none: "Rien à signaler sur l'inventaire du domaine." },
@@ -34,6 +36,8 @@
     rNoFindings: "No issue found in the inventory.", rHostsN: (n) => `${n} host${n > 1 ? "s" : ""}`,
     rDangerous: "risky", rLiveN: (n) => `${n} live`, rFindN: (n) => `${n} issue${n > 1 ? "s" : ""}`,
     rWorst: (k) => `worst: ${k}`,
+    rPortsSkippedShort: "not scanned",
+    reconPorts: "Scan open ports (only inside your authorised scope)",
     rBack: "Previous audits", reconEmpty: "Enter a domain, for example example.com.",
     rVerdict: { critical: "Critical problem on the domain: fix it now.", high: "Serious exposure: fix the high items first.",
       medium: "Several weaknesses to fix within the month.", low: "Good level: a few simple improvements.", none: "Nothing to report in the domain inventory." },
@@ -85,10 +89,6 @@
           done.has(s) ? icon("check") : h("span", { class: "dot" }), T.rSteps[s])))));
   }
 
-  function tile(n, label, sub, tone = "") {
-    return h("div", { class: `rtile ${tone}` }, h("strong", {}, String(n)), h("span", {}, label),
-      sub ? h("small", {}, sub) : null);
-  }
 
   function findingsBlock(findings) {
     const T = t();
@@ -124,12 +124,14 @@
           h("p", { class: `verdict tone-${level}` }, T.rVerdict[level]),
           h("p", { class: "quiet" }, `${new Date(r.started_at).toLocaleString(SL.lang())} · ${SL.num ? SL.num(r.duration_s) : r.duration_s} s`),
           SL.reportButton({ recons: [r.id] })),
-        h("div", { class: "rtiles" },
-          tile(r.hosts.length, T.rHosts, T.rLiveN(live.length)),
-          tile(techCount, T.rTech),
-          tile(r.port_scan === "skipped" ? "—" : r.ports.length, T.rPorts, risky ? `${risky} ${T.rDangerous}` : "", risky ? "bad" : ""),
-          tile(r.findings.length, T.rFindings, worst ? T.rWorst(worst) : "", tone))),
-      portNote ? h("p", { class: "scope-hint no recon-note" }, portNote) : null,
+        h("dl", { class: "meta-grid recon-meta" },
+          h("dt", {}, T.rHosts), h("dd", {}, h("b", { class: "mono" }, String(r.hosts.length)), ` · ${T.rLiveN(live.length)}`),
+          h("dt", {}, T.rTech), h("dd", {}, h("b", { class: "mono" }, String(techCount))),
+          h("dt", {}, T.rPorts), h("dd", {}, r.port_scan === "skipped" ? h("span", { class: "quiet" }, T.rPortsSkippedShort)
+            : [h("b", { class: "mono" }, String(r.ports.length)), risky ? h("span", { class: "tone-bad" }, ` · ${risky} ${T.rDangerous}`) : null]),
+          h("dt", {}, T.rFindings), h("dd", {}, h("b", { class: `mono tone-${tone || "plain"}` }, String(r.findings.length)),
+            worst ? ` · ${T.rWorst(worst)}` : ""))),
+      portNote && r.port_scan !== "skipped" ? h("p", { class: "scope-hint no recon-note" }, portNote) : null,
       r.errors.length ? h("p", { class: "scope-hint recon-note" }, `${T.rErrors} : ${r.errors.join(" · ")}`) : null,
       SL.reconMap ? SL.reconMap(r) : null,
       findingsBlock(r.findings),
@@ -178,7 +180,7 @@
     err.hidden = true; input.removeAttribute("aria-invalid");
     busy = true; btn.disabled = true;
     try {
-      const { job } = await api("/api/recon", { domain, project: $("#recon-project").value });
+      const { job } = await api("/api/recon", { domain, project: $("#recon-project").value, ports: $("#recon-ports").checked });
       running(domain, { done: [] });
       for (;;) {
         await new Promise((res) => setTimeout(res, 400));

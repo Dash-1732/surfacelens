@@ -4,16 +4,24 @@ from __future__ import annotations
 
 import socket
 import ssl
+import threading
 from datetime import datetime, timezone
 
+from ..http import _is_public
 from ..models import Finding, Measurement, Severity
 from . import Context, check
 
 EXPIRY_WARN_DAYS = 21
 
 
+PUBLIC_ONLY = threading.local()  # set per scan thread from ctx.http.public_only
+
+
 def _connect(host: str, port: int, ctx: ssl.SSLContext, timeout: float) -> ssl.SSLSocket:
     sock = socket.create_connection((host, port), timeout=timeout)
+    if getattr(PUBLIC_ONLY, "on", False) and not _is_public(sock.getpeername()[0]):
+        sock.close()  # the name now points to a private address (DNS rebinding): do not handshake with it
+        raise OSError(f"{host} connected to a non-public address")
     try:
         return ctx.wrap_socket(sock, server_hostname=host)
     except Exception:
@@ -76,6 +84,7 @@ def evaluate_certificate(cert: dict, now: datetime | None = None) -> list[Findin
 
 @check("tls", description="Certificate validity, expiry, protocol versions")
 def run(ctx: Context) -> list[Finding]:
+    PUBLIC_ONLY.on = getattr(ctx.http, "public_only", False)
     t = ctx.target
     if t.scheme != "https":
         return [

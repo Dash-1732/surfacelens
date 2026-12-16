@@ -163,7 +163,7 @@ def run_recon(
         vulns = check_php(res.technologies)
         try:
             vulns += check_osv(res.technologies)
-        except OSError as exc:
+        except (OSError, ValueError) as exc:  # network error or a non-JSON answer (rate limit page)
             res.errors.append(f"vulns: OSV unreachable ({exc})")
         res.extra["vulns"] = [v.to_dict() for v in vulns]
         res.findings += vuln_findings(vulns)
@@ -197,7 +197,7 @@ def run_recon(
             res.port_scan = "done" if len(scanned) == len(live) else "partial"
             for h in scanned:
                 try:
-                    res.ports += scan_host(h.name)
+                    res.ports += scan_host(h.name, address=h.addresses[0] if h.addresses else None)
                 except (OSError, TargetError) as exc:
                     res.errors.append(f"ports {h.name}: {exc}")
             res.findings += port_findings(res.ports, {h.name: h.addresses for h in res.hosts})

@@ -90,8 +90,15 @@
   SL.reconMap = (r) => {
     const T = SL.t();
     const { nodes, edges } = build(r);
-    const pad = 170, ext = R2 + 46 + pad;
-    let vb = { x: -ext, y: -ext, w: ext * 2, h: ext * 2 };
+    // fit the drawing to its nodes, with room for the labels on each side
+    const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
+    const fit = () => {
+      const padX = 150, padY = 40;
+      const x0 = Math.min(...xs) - padX, x1 = Math.max(...xs) + padX, y0 = Math.min(...ys) - padY, y1 = Math.max(...ys) + padY;
+      const side = Math.max(x1 - x0, y1 - y0);
+      return { x: (x0 + x1 - side) / 2, y: (y0 + y1 - side) / 2, w: side, h: side };
+    };
+    let vb = fit();
     const svg = s("svg", { class: "smap", role: "group", "aria-label": T.mapTitle });
     const setVb = () => svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
     setVb();
@@ -167,7 +174,7 @@
     });
     const end = () => { drag = null; svg.classList.remove("grab"); };
     svg.addEventListener("pointerup", end); svg.addEventListener("pointercancel", end);
-    const reset = h("button", { type: "button", class: "icon-btn", onclick: () => { vb = { x: -ext, y: -ext, w: ext * 2, h: ext * 2 }; setVb(); } }, T.mapReset);
+    const reset = h("button", { type: "button", class: "icon-btn", onclick: () => { vb = fit(); setVb(); } }, T.mapReset);
 
     return h("div", { class: "section" },
       h("div", { class: "section-head" }, h("h2", {}, T.mapTitle), h("span", { class: "n" }, String(nodes.length)), h("span", { class: "btn-push" }, reset)),
