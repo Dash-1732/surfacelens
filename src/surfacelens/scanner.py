@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 
 from .checks import Check, Context, load_all
 from .dns import DohResolver
+from .fixes import detect_server, render, suggest_csp
 from .http import HttpClient
 from .models import CheckError, ScanResult
 from .profile import apply_profile, build_profile
@@ -86,5 +87,9 @@ def scan(raw_target: str, opts: ScanOptions | None = None, *, http: HttpClient |
                  ref_text=f"{m.ref_text} (managed by {profile.platform})")
          if managed and m.id.startswith(("dns.", "tls.protocol")) else m for m in ctx.measurements),
         key=lambda m: (order.index(m.id.split(".")[0]) if m.id.split(".")[0] in order else 99, m.id))
+    fx = render(result.findings, suggest_csp(ctx.home.text, ctx.home.url), target.host)
+    if fx:
+        fx["server"] = detect_server(ctx.home.header("Server") or "", profile.platform)
+        result.fixes = fx
     result.duration_s = time.monotonic() - started
     return result

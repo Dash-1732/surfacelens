@@ -301,7 +301,8 @@
           h("li", {}, h("span", {}, trFinding(f).title), h("span", { class: "why" }, trReason(f.reason)))))))) : null;
 
     const errs = r.errors.length ? h("p", { class: "errors" }, `${T.checkErrors} : `, r.errors.map((e) => `${e.check} (${e.message})`).join(" · ")) : null;
-    stage.replaceChildren(head, measures || "", findings, na || "", errs || "");
+    const extra = (SL.resultSections || []).map((fn) => fn(r)).filter(Boolean);
+    stage.replaceChildren(head, measures || "", findings, ...extra, na || "", errs || "");
   }
 
   function renderError(msg, code) {

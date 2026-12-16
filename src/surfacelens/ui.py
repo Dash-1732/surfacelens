@@ -42,7 +42,7 @@ LAST_SEEN = [time.monotonic()]
 
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
        "font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-STATIC = {"/app.js": "application/javascript", "/projects.js": "application/javascript", "/recon.js": "application/javascript", "/vulns.js": "application/javascript", "/mail.js": "application/javascript", "/map.js": "application/javascript", "/app.css": "text/css", "/fr.json": "application/json"}
+STATIC = {"/app.js": "application/javascript", "/projects.js": "application/javascript", "/recon.js": "application/javascript", "/vulns.js": "application/javascript", "/mail.js": "application/javascript", "/map.js": "application/javascript", "/fixes.js": "application/javascript", "/app.css": "text/css", "/fr.json": "application/json"}
 EXPORTS = {"html": ("text/html", "html"), "json": ("application/json", "json"), "md": ("text/markdown", "md"),
            "sarif": ("application/sarif+json", "sarif")}
 

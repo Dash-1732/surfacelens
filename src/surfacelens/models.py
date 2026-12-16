@@ -92,6 +92,7 @@ class ScanResult:
     measurements: list[Measurement] = field(default_factory=list)
     # findings that exist but are outside the owner's control, with the reason
     not_applicable: list[tuple[Finding, str]] = field(default_factory=list)
+    fixes: dict = field(default_factory=dict)  # ready-to-paste server snippets (see fixes.py)
 
     @property
     def score(self) -> int:
@@ -129,6 +130,7 @@ class ScanResult:
             measurements=[Measurement(**{**m, "scale": tuple(m["scale"]), "ref": tuple(m["ref"])})
                           for m in d.get("measurements", [])],
             not_applicable=[(finding(x), x.get("reason", "")) for x in d.get("not_applicable", [])],
+            fixes=d.get("fixes", {}),
         )
 
     def to_dict(self) -> dict:
@@ -145,4 +147,5 @@ class ScanResult:
             "findings": [f.to_dict() for f in self.sorted_findings()],
             "not_applicable": [{**f.to_dict(), "reason": r} for f, r in self.not_applicable],
             "errors": [asdict(e) for e in self.errors],
+            "fixes": self.fixes,
         }
