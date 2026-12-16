@@ -8,6 +8,7 @@ Passive checks never need a scope; anything that probes does.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -27,10 +28,8 @@ SECOND_LEVEL = {"co", "com", "net", "org", "ac", "gov", "gouv", "edu", "nom", "l
 
 def quarantine(path: Path) -> None:
     """Keep an unreadable data file aside instead of letting the next save overwrite it."""
-    try:
+    with contextlib.suppress(OSError):
         path.replace(path.with_name(f"{path.stem}.corrupt-{int(time.time())}{path.suffix}"))
-    except OSError:
-        pass
 
 
 class ScopeError(PermissionError):
