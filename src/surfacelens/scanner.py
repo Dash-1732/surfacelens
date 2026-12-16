@@ -1,0 +1,67 @@
+"""Scan orchestration: run selected checks concurrently and collect results."""
+
+from __future__ import annotations
+
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+from .checks import Check, Context, load_all
+from .dns import DohResolver
+from .http import HttpClient
+from .models import CheckError, ScanResult
+from .target import Target, ensure_public, parse_target
+
+
+@dataclass
+class ScanOptions:
+    active: bool = False
+    only: tuple[str, ...] = ()
+    skip: tuple[str, ...] = ()
+    timeout: float = 10.0
+    allow_private: bool = False
+    workers: int = 6
+
+
+def select_checks(opts: ScanOptions) -> list[Check]:
+    registry = load_all()
+    unknown = [n for n in (*opts.only, *opts.skip) if n not in registry]
+    if unknown:
+        raise ValueError(f"unknown check(s): {', '.join(unknown)} (available: {', '.join(sorted(registry))})")
+    chosen = [c for c in registry.values() if (not opts.only or c.name in opts.only) and c.name not in opts.skip]
+    return [c for c in chosen if opts.active or not c.active]
+
+
+def scan(raw_target: str, opts: ScanOptions | None = None, *, http: HttpClient | None = None,
+         dns: DohResolver | None = None) -> ScanResult:
+    opts = opts or ScanOptions()
+    target: Target = parse_target(raw_target)
+    if not opts.allow_private:
+        ensure_public(target)
+    checks = select_checks(opts)
+    ctx = Context(target=target, http=http or HttpClient(timeout=opts.timeout), dns=dns or DohResolver(opts.timeout))
+
+    started = time.monotonic()
+    result = ScanResult(target=target.url, started_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                        duration_s=0.0, checks_run=[c.name for c in checks])
+    try:
+        _ = ctx.home  # fail fast and warm the shared cache before fanning out
+    except OSError as exc:
+        result.errors.append(CheckError("connect", f"cannot reach {target.url}: {exc}"))
+        result.duration_s = time.monotonic() - started
+        return result
+
+    def run_one(c: Check):
+        try:
+            return c.fn(ctx), None
+        except Exception as exc:  # one broken check must never kill the scan
+            return [], CheckError(c.name, f"{type(exc).__name__}: {exc}")
+
+    with ThreadPoolExecutor(max_workers=opts.workers) as pool:
+        for findings, error in pool.map(run_one, checks):
+            result.findings.extend(findings)
+            if error:
+                result.errors.append(error)
+    result.duration_s = time.monotonic() - started
+    return result
