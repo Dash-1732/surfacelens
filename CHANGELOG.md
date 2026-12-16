@@ -10,3 +10,4 @@ First public release.
 - Reports: console, JSON, Markdown, HTML, SARIF 2.1.0; `--fail-on` exit codes.
 - Local web interface (`surfacelens ui`).
 - Scope guard against private and metadata addresses.
+- Site profiling: shared-platform findings marked not applicable, login pages scored stricter.

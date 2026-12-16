@@ -62,6 +62,9 @@ class ScanResult:
     findings: list[Finding] = field(default_factory=list)
     errors: list[CheckError] = field(default_factory=list)
     checks_run: list[str] = field(default_factory=list)
+    profile: str = ""
+    # findings that exist but are outside the owner's control, with the reason
+    not_applicable: list[tuple[Finding, str]] = field(default_factory=list)
 
     @property
     def score(self) -> int:
@@ -93,6 +96,8 @@ class ScanResult:
             "grade": self.grade,
             "counts": self.counts(),
             "checks_run": self.checks_run,
+            "profile": self.profile,
             "findings": [f.to_dict() for f in self.sorted_findings()],
+            "not_applicable": [{**f.to_dict(), "reason": r} for f, r in self.not_applicable],
             "errors": [asdict(e) for e in self.errors],
         }

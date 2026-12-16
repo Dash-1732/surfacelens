@@ -26,6 +26,8 @@ def render_console(results: list[ScanResult], color: bool | None = None) -> str:
     for res in results:
         lines.append(c(BOLD, f"\n{res.target}") + f"  score {res.score}/100  grade {res.grade}"
                      + c(DIM, f"  ({res.duration_s:.1f}s, {len(res.checks_run)} checks)"))
+        if res.profile:
+            lines.append(c(DIM, f"  profile: {res.profile}"))
         if not res.findings and not res.errors:
             lines.append("  No issues found.")
         for f in res.sorted_findings():
@@ -35,6 +37,8 @@ def render_console(results: list[ScanResult], color: bool | None = None) -> str:
                 lines.append(c(DIM, f"           {f.evidence[:160]}"))
             if f.remediation:
                 lines.append(f"           fix: {f.remediation}")
+        for f, reason in res.not_applicable:
+            lines.append(c(DIM, f"  n/a      {f.title} ({reason})"))
         for e in res.errors:
             lines.append(c(DIM, f"  error    [{e.check}] {e.message}"))
         counts = res.counts()

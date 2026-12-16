@@ -96,6 +96,27 @@ Each finding costs points by severity (critical 40, high 20, medium 8, low 3, in
 repeats of the same severity cost 30 % less each time, so one noisy category cannot sink
 the score. Grades: A ≥ 90, B ≥ 80, C ≥ 65, D ≥ 50, E ≥ 35, F below.
 
+### Context-aware results
+
+Before scoring, SurfaceLens profiles the site and judges each finding against what the
+owner can actually change:
+
+- **Shared platform subdomains** (`*.pages.dev`, `*.github.io`, `*.netlify.app`,
+  `*.vercel.app` and others): DNS records, TLS protocol settings and the HTTP redirect are
+  run by the provider. Those findings are listed as *not applicable* with the reason and
+  left out of the score.
+- **Pages with a login form**: CSP, clickjacking and HSTS findings are raised one level,
+  because they now protect credentials.
+- **Domains without MX records**: missing SPF/DMARC stays reported but drops to low, with
+  the two records a non-sending domain needs.
+
+```text
+https://example.pages.dev/  score 100/100  grade A
+  profile: static site on Cloudflare Pages
+  No issues found.
+  n/a      No DMARC policy (managed by Cloudflare Pages, not by the site owner)
+```
+
 A high score means the **exposed surface** is clean. It does not test application logic
 (authentication, injections in forms, business rules): that is the job of a penetration test.
 

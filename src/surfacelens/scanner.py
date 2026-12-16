@@ -11,6 +11,7 @@ from .checks import Check, Context, load_all
 from .dns import DohResolver
 from .http import HttpClient
 from .models import CheckError, ScanResult
+from .profile import apply_profile, build_profile
 from .target import Target, ensure_public, parse_target
 
 
@@ -58,10 +59,16 @@ def scan(raw_target: str, opts: ScanOptions | None = None, *, http: HttpClient |
         except Exception as exc:  # one broken check must never kill the scan
             return [], CheckError(c.name, f"{type(exc).__name__}: {exc}")
 
+    raw = []
     with ThreadPoolExecutor(max_workers=opts.workers) as pool:
         for findings, error in pool.map(run_one, checks):
-            result.findings.extend(findings)
+            raw.extend(findings)
             if error:
                 result.errors.append(error)
+
+    profile = build_profile(target.host, ctx.home.text, ctx.home.header_all("Set-Cookie"))
+    result.profile = profile.summary
+    result.findings, skipped = apply_profile(raw, profile)
+    result.not_applicable = [(n.finding, n.reason) for n in skipped]
     result.duration_s = time.monotonic() - started
     return result

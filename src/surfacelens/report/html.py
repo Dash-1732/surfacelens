@@ -28,6 +28,7 @@ code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:#0b0d11;
 padding:2px 6px;border-radius:6px;word-break:break-all}
 .fix{color:var(--ok)!important}.refs a{color:var(--low);font-size:13px;margin-right:10px}
 .err{color:var(--dim);font-size:13px}
+.na{font-size:16px;margin:28px 0 6px;color:var(--dim)}
 footer{margin-top:48px;color:var(--dim);font-size:12px}
 """
 
@@ -55,12 +56,16 @@ def render_result(res: ScanResult) -> str:
                     for s in sorted(Severity, reverse=True) if counts[str(s)])
     body = "".join(_finding(f) for f in res.sorted_findings()) or "<p>No issues found.</p>"
     errors = "".join(f'<p class="err">Check {escape(e.check)} failed: {escape(e.message)}</p>' for e in res.errors)
+    na = "".join(f"<li>{escape(f.title)} <span class=\"meta\">({escape(reason)})</span></li>"
+                 for f, reason in res.not_applicable)
+    na = f'<h3 class="na">Not applicable to this profile</h3><ul class="err">{na}</ul>' if na else ""
+    profile = f'<div class="meta">Profile: {escape(res.profile)}</div>' if res.profile else ""
     return (
         f"<section><h2>{escape(res.target)}</h2>"
         f'<div class="summary"><div class="grade g-{res.grade}">{res.grade}</div>'
         f"<div><div><strong>{res.score}/100</strong></div><div class=\"meta\">{escape(res.started_at)} · "
-        f"{res.duration_s:.1f}s · {len(res.checks_run)} checks</div><div>{pills}</div></div></div>"
-        f"{body}{errors}</section>"
+        f"{res.duration_s:.1f}s · {len(res.checks_run)} checks</div>{profile}<div>{pills}</div></div></div>"
+        f"{body}{na}{errors}</section>"
     )
 
 
