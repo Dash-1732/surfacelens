@@ -476,3 +476,5 @@ a.vid:hover { text-decoration: underline; }
 @media (max-width: 860px) { .cmp-cols { grid-template-columns: 1fr; } }
 .mon-event { display: block; }
 .ev-head .btn-push { margin-left: auto; }
+.report-btn { white-space: nowrap; }
+.recon-head .report-btn { margin-top: 10px; }

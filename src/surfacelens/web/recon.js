@@ -109,7 +109,8 @@
     stage().replaceChildren(...[
       h("div", { class: "panel recon-head" },
         h("div", {}, h("h2", { class: "mono-host" }, r.domain),
-          h("p", { class: "quiet" }, `${new Date(r.started_at).toLocaleString(SL.lang())} · ${SL.num ? SL.num(r.duration_s) : r.duration_s} s`)),
+          h("p", { class: "quiet" }, `${new Date(r.started_at).toLocaleString(SL.lang())} · ${SL.num ? SL.num(r.duration_s) : r.duration_s} s`),
+          SL.reportButton({ recons: [r.id] })),
         h("div", { class: "rtiles" },
           tile(r.hosts.length, T.rHosts, `${live.length} ${T.rLive}`),
           tile(techCount, T.rTech),

@@ -12,6 +12,7 @@ Security choices for a tool that makes outbound requests on demand:
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import shutil
 import subprocess
@@ -44,7 +45,7 @@ LAST_SEEN = [time.monotonic()]
 
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
        "font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-STATIC = {"/app.js": "application/javascript", "/projects.js": "application/javascript", "/recon.js": "application/javascript", "/vulns.js": "application/javascript", "/mail.js": "application/javascript", "/map.js": "application/javascript", "/fixes.js": "application/javascript", "/monitor.js": "application/javascript", "/app.css": "text/css", "/fr.json": "application/json"}
+STATIC = {"/app.js": "application/javascript", "/projects.js": "application/javascript", "/report.js": "application/javascript", "/recon.js": "application/javascript", "/vulns.js": "application/javascript", "/mail.js": "application/javascript", "/map.js": "application/javascript", "/fixes.js": "application/javascript", "/monitor.js": "application/javascript", "/app.css": "text/css", "/fr.json": "application/json"}
 EXPORTS = {"html": ("text/html", "html"), "json": ("application/json", "json"), "md": ("text/markdown", "md"),
            "sarif": ("application/sarif+json", "sarif")}
 
@@ -287,6 +288,23 @@ def make_handler(app: App):
             if self.path == "/api/projects/delete":
                 app.projects.delete(str(data.get("id", "")))
                 return self._json(200, {"ok": True})
+            if self.path == "/api/report":
+                from .report.client import html_to_pdf, render_client, report_path
+
+                scans = [x for x in (app.store.get(str(i)) for i in data.get("scans", [])[:50]) if x]
+                recons = [x for x in (app.recon.get(str(i)) for i in data.get("recons", [])[:20]) if x]
+                if not scans and not recons:
+                    return self._json(400, {"error": "nothing to report"})
+                lang = "en" if data.get("lang") == "en" else "fr"
+                client, title = str(data.get("client", ""))[:120], str(data.get("title", ""))[:160]
+                name = client or (scans[0]["target"] if scans else recons[0]["domain"])
+                try:
+                    out = html_to_pdf(render_client(scans, recons, lang, client, title), report_path(name))
+                except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+                    return self._json(500, {"error": str(exc)})
+                if data.get("open", True) and hasattr(os, "startfile"):
+                    os.startfile(out)  # noqa: S606 (our own freshly written PDF)
+                return self._json(200, {"path": str(out)})
             if self.path == "/api/monitors/save":
                 try:
                     return self._json(200, asdict(app.monitors.upsert(data)))

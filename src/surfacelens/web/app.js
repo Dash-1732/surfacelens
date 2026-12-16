@@ -259,6 +259,7 @@
           h("dt", {}, T.duration), h("dd", {}, `${num(r.duration_s)} s · ${r.checks_run.length} ${T.checks}`))),
       h("div", { class: "actions" },
         h("button", { type: "button", class: "btn", onclick: () => { renderIdle(); $("#target").focus(); $("#target").select(); } }, icon("plus"), T.newScan),
+        SL.reportButton ? SL.reportButton({ scans: [r.id] }) : null,
         h("span", { class: "sr" }, T.export),
         h("div", { class: "btn-row", role: "group", "aria-label": T.export }, exportBtns)),
       counts.length ? h("div", { class: "pills" }, counts.map(([k, n]) =>

@@ -99,6 +99,7 @@
         h("div", {}, h("h2", {}, p.name), p.client ? h("p", { class: "p-client" }, p.client) : null,
           p.notes ? h("p", { class: "p-notes" }, p.notes) : null),
         h("div", { class: "project-head-side" }, authBadge(p),
+          SL.reportButton({ project: p, history }),
           h("button", { type: "button", class: "btn", onclick: () => editor(p) }, T.editProject))),
       p.authorized ? h("div", { class: "scope-box" },
         h("span", { class: "scope-label" }, T.pScope), h("div", { class: "scope-chips" }, p.scope.map((s) => h("code", {}, s))),
