@@ -1,0 +1,131 @@
+"""Domain-wide reconnaissance run: inventory hosts, fingerprint them, scan their ports.
+
+Passive steps (CT logs, DNS, one page per live web host) always run. The port scan
+is active and only covers hosts inside the authorised scope.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+from ..dns import DohResolver
+from ..http import HttpClient
+from ..models import Finding, Severity
+from ..projects import host_in_scope
+from ..target import TargetError, is_public_ip, parse_target
+from .fingerprint import Technology, fingerprint
+from .ports import OpenPort, scan_host
+from .subdomains import Host, discover, resolve
+
+MAX_WEB_HOSTS = 25
+
+
+def _public(addr: str) -> bool:
+    try:
+        return is_public_ip(addr)
+    except ValueError:
+        return True
+MAX_PORT_HOSTS = 15
+
+
+@dataclass
+class ReconResult:
+    domain: str
+    started_at: str
+    duration_s: float = 0.0
+    hosts: list[Host] = field(default_factory=list)
+    technologies: dict[str, list[Technology]] = field(default_factory=dict)  # host -> techs
+    ports: list[OpenPort] = field(default_factory=list)
+    port_scan: str = "skipped"  # done | skipped (not in scope) | partial
+    findings: list[Finding] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+    extra: dict = field(default_factory=dict)  # later steps add sections (vulns, email, typos)
+
+    def to_dict(self) -> dict:
+        return {
+            "kind": "recon", "domain": self.domain, "started_at": self.started_at,
+            "duration_s": round(self.duration_s, 2),
+            "hosts": [h.to_dict() for h in self.hosts],
+            "technologies": {h: [t.to_dict() for t in ts] for h, ts in self.technologies.items()},
+            "ports": [p.to_dict() for p in self.ports], "port_scan": self.port_scan,
+            "findings": [f.to_dict() for f in sorted(self.findings, key=lambda f: (-f.severity, f.id))],
+            "errors": self.errors, **self.extra,
+        }
+
+
+def port_findings(ports: list[OpenPort], addresses: dict[str, list[str]] | None = None) -> list[Finding]:
+    out = []
+    for p in ports:
+        if p.dangerous:
+            addrs = (addresses or {}).get(p.host) or [p.host]
+            where = "from the Internet" if any(_public(a) for a in addrs) else "on the network"
+            out.append(Finding(
+                id=f"recon.port.{p.port}", title=f"{p.service} (port {p.port}) is reachable {where} on {p.host}",
+                severity=Severity.HIGH if p.port in (23, 445, 3389, 6379, 9200, 27017) else Severity.MEDIUM,
+                description=p.note, evidence=f"{p.host}:{p.port} open" + (f" - {p.banner}" if p.banner else ""),
+                remediation="Close the port at the firewall or restrict it to a VPN / allow-list of addresses.",
+                cwe=284,
+            ))
+    return out
+
+
+def run_recon(domain: str, *, scope: list[str] | None, dns: DohResolver | None = None,
+              http: HttpClient | None = None, progress=None, steps: tuple[str, ...] = ("subdomains", "tech", "ports"),
+              discover_fn=discover) -> ReconResult:
+    """``scope``: hosts authorised for the active port scan (None disables the gate, as on the CLI)."""
+    t0 = time.monotonic()
+    domain = parse_target(domain).host
+    dns = dns or DohResolver()
+    http = http or HttpClient(timeout=8)
+    res = ReconResult(domain=domain, started_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    say = progress or (lambda *_: None)
+
+    say("subdomains", 0, 3)
+    try:
+        ipaddress.ip_address(domain)
+        steps = tuple(s for s in steps if s != "subdomains")
+        is_ip = True
+    except ValueError:
+        is_ip = False
+    try:
+        if is_ip:
+            res.hosts = [Host(domain, [domain], resolves=True)]
+        else:
+            res.hosts = discover_fn(domain, dns) if "subdomains" in steps else resolve([domain], dns)
+    except Exception as exc:  # crt.sh is often slow; keep going with the apex
+        res.errors.append(f"subdomains: {type(exc).__name__}: {exc}")
+        res.hosts = resolve([domain], dns)
+    live = [h for h in res.hosts if h.resolves]
+
+    say("tech", 1, 3)
+    if "tech" in steps:
+        def fp(h: Host) -> tuple[str, list[Technology]]:
+            for scheme in ("https", "http"):
+                try:
+                    return h.name, fingerprint(http.get(f"{scheme}://{h.name}/"))
+                except OSError:
+                    continue
+            return h.name, []
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            res.technologies = {name: techs for name, techs in pool.map(fp, live[:MAX_WEB_HOSTS]) if techs}
+
+    say("ports", 2, 3)
+    if "ports" in steps:
+        allowed = [h for h in live if scope is None or host_in_scope(h.name, scope)]
+        allowed = [h for h in allowed if not h.addresses or all(is_public_ip(a) or scope is not None
+                                                                for a in h.addresses)]
+        if allowed:
+            res.port_scan = "done" if len(allowed) == len(live) else "partial"
+            for h in allowed[:MAX_PORT_HOSTS]:
+                try:
+                    res.ports += scan_host(h.name)
+                except (OSError, TargetError) as exc:
+                    res.errors.append(f"ports {h.name}: {exc}")
+            res.findings += port_findings(res.ports, {h.name: h.addresses for h in res.hosts})
+    say("done", 3, 3)
+    res.duration_s = time.monotonic() - t0
+    return res

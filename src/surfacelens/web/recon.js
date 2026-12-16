@@ -1,0 +1,183 @@
+"use strict";
+// Domain audit view (reconnaissance). Later steps register extra sections in SL.reconSections.
+(() => {
+  const SL = window.SL;
+  const { h, $, api, icon } = SL;
+
+  Object.assign(SL.UI.fr, {
+    navRecon: "Audit de domaine", reconTitle: "Audit de domaine",
+    reconLede: "Inventaire de tout ce qu'un domaine expose : sous-domaines, technologies et versions, ports ouverts. Le scan de ports n'est lancé que sur votre périmètre autorisé.",
+    reconLabel: "Domaine à auditer", reconBtn: "Auditer", reconRunning: "Audit en cours",
+    rSteps: { subdomains: "Sous-domaines (certificats publics)", tech: "Technologies et versions", ports: "Ports ouverts" },
+    rHosts: "Hôtes", rLive: "actifs", rTech: "Technologies", rPorts: "Ports ouverts", rFindings: "Problèmes",
+    rHost: "Hôte", rAddr: "Adresse", rServices: "Services", rNone: "aucun",
+    rPortSkipped: "Scan de ports non lancé : aucun hôte de ce domaine n'est dans un périmètre autorisé.",
+    rPortPartial: "Scan de ports limité aux hôtes de votre périmètre autorisé.",
+    rNoResolve: "ne répond pas", rPast: "Audits précédents", rOpen: "Ouvrir", rErrors: "Étapes incomplètes",
+    rNoFindings: "Aucun problème relevé sur l'inventaire.", rHostsN: (n) => `${n} hôte${n > 1 ? "s" : ""}`,
+    rDangerous: "à risque",
+  });
+  Object.assign(SL.UI.en, {
+    navRecon: "Domain audit", reconTitle: "Domain audit",
+    reconLede: "An inventory of everything a domain exposes: subdomains, technologies and versions, open ports. Port scanning only runs on your authorised scope.",
+    reconLabel: "Domain to audit", reconBtn: "Audit", reconRunning: "Audit running",
+    rSteps: { subdomains: "Subdomains (public certificates)", tech: "Technologies and versions", ports: "Open ports" },
+    rHosts: "Hosts", rLive: "live", rTech: "Technologies", rPorts: "Open ports", rFindings: "Issues",
+    rHost: "Host", rAddr: "Address", rServices: "Services", rNone: "none",
+    rPortSkipped: "Port scan not run: no host of this domain is in an authorised scope.",
+    rPortPartial: "Port scan limited to the hosts in your authorised scope.",
+    rNoResolve: "does not resolve", rPast: "Previous audits", rOpen: "Open", rErrors: "Incomplete steps",
+    rNoFindings: "No issue found in the inventory.", rHostsN: (n) => `${n} host${n > 1 ? "s" : ""}`,
+    rDangerous: "risky",
+  });
+  const t = () => SL.t();
+  // French text for reconnaissance findings (the engine writes English).
+  const PORT_FR = {
+    21: "Transfert de fichiers en clair : les identifiants circulent sans chiffrement.",
+    23: "Accès à distance en clair : ne doit jamais être exposé.",
+    445: "Partage de fichiers Windows : porte d'entrée fréquente des rançongiciels.",
+    1433: "Base de données exposée sur Internet.", 1521: "Base de données exposée sur Internet.",
+    3306: "Base de données exposée sur Internet.", 5432: "Base de données exposée sur Internet.",
+    3389: "Bureau à distance Windows : cible permanente d'attaques par force brute.",
+    5900: "Bureau à distance, souvent mal protégé.",
+    6379: "Stockage en mémoire, souvent sans authentification.",
+    9200: "Index de recherche, souvent sans authentification.", 27017: "Base de données, souvent sans authentification.",
+  };
+  SL.trRecon = SL.trRecon || [];
+  SL.trRecon.push((f) => {
+    const m = f.id.match(/^recon\.port\.(\d+)$/);
+    if (!m) return null;
+    const t2 = f.title.match(/^(.+) \(port (\d+)\) is reachable (from the Internet|on the network) on (.+)$/);
+    if (!t2) return null;
+    return { title: `${t2[1]} (port ${t2[2]}) accessible ${t2[3] === "on the network" ? "sur le réseau" : "depuis Internet"} sur ${t2[4]}`,
+      description: PORT_FR[m[1]] || f.description,
+      remediation: "Fermez le port au pare-feu, ou réservez-le à un VPN ou à une liste d'adresses autorisées." };
+  });
+  const trF = (f) => {
+    if (SL.lang() !== "fr") return f;
+    for (const fn of SL.trRecon) { const r = fn(f); if (r) return { ...f, ...r }; }
+    return f;
+  };
+  SL.reconSections = SL.reconSections || [];
+
+  const stage = () => $("#recon-stage");
+  let current = null, busy = false;
+
+  function running(domain, job) {
+    const T = t(), done = new Set(job.done || []);
+    const steps = ["subdomains", "tech", "ports"];
+    const pct = Math.round((done.size / steps.length) * 100);
+    stage().replaceChildren(h("div", { class: "panel progress", "aria-busy": "true" },
+      h("div", { class: "progress-top" }, h("span", { class: "target" }, domain),
+        h("span", { class: "tally" }, `${T.reconRunning} · ${done.size} ${T.of} ${steps.length}`)),
+      h("div", { class: "track", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct) },
+        h("i", { style: `width:${Math.max(pct, 4)}%` })),
+      h("ul", { class: "steps" }, steps.map((s) =>
+        h("li", { class: done.has(s) ? "done" : s === job.current ? "next" : "" },
+          done.has(s) ? icon("check") : h("span", { class: "dot" }), T.rSteps[s])))));
+  }
+
+  function tile(n, label, sub, tone = "") {
+    return h("div", { class: `rtile ${tone}` }, h("strong", {}, String(n)), h("span", {}, label),
+      sub ? h("small", {}, sub) : null);
+  }
+
+  function findingsBlock(findings) {
+    const T = t();
+    return h("div", { class: "section" },
+      h("div", { class: "section-head" }, h("h2", {}, T.rFindings), h("span", { class: "n" }, String(findings.length))),
+      findings.length ? h("div", { class: "findings" }, findings.map(trF).map((f) =>
+        h("details", { class: `finding sev-${f.severity}` },
+          h("summary", {}, h("span", { class: "sev" }, T.sev[f.severity]), h("span", { class: "title" }, f.title), icon("chev")),
+          h("div", { class: "body" },
+            f.description ? h("p", {}, f.description) : null,
+            f.evidence ? h("pre", { class: "evidence" }, f.evidence) : null,
+            f.remediation ? h("p", { class: "fix" }, h("b", {}, T.fix || "Correction", " : "), f.remediation) : null))))
+        : h("div", { class: "panel empty" }, h("p", {}, T.rNoFindings)));
+  }
+
+  function render(r) {
+    current = r;
+    const T = t();
+    const live = r.hosts.filter((x) => x.resolves);
+    const techCount = new Set(Object.values(r.technologies).flat().map((x) => x.name)).size;
+    const portsBy = {};
+    r.ports.forEach((p) => (portsBy[p.host] = portsBy[p.host] || []).push(p));
+    const risky = r.ports.filter((p) => p.dangerous).length;
+    const portNote = r.port_scan === "skipped" ? T.rPortSkipped : r.port_scan === "partial" ? T.rPortPartial : "";
+
+    stage().replaceChildren(...[
+      h("div", { class: "panel recon-head" },
+        h("div", {}, h("h2", { class: "mono-host" }, r.domain),
+          h("p", { class: "quiet" }, `${new Date(r.started_at).toLocaleString(SL.lang())} · ${SL.num ? SL.num(r.duration_s) : r.duration_s} s`)),
+        h("div", { class: "rtiles" },
+          tile(r.hosts.length, T.rHosts, `${live.length} ${T.rLive}`),
+          tile(techCount, T.rTech),
+          tile(r.port_scan === "skipped" ? "—" : r.ports.length, T.rPorts, risky ? `${risky} ${T.rDangerous}` : "", risky ? "bad" : ""),
+          tile(r.findings.length, T.rFindings, "", r.findings.length ? "warn" : "ok"))),
+      portNote ? h("p", { class: "scope-hint no recon-note" }, portNote) : null,
+      r.errors.length ? h("p", { class: "scope-hint recon-note" }, `${T.rErrors} : ${r.errors.join(" · ")}`) : null,
+      findingsBlock(r.findings),
+      ...SL.reconSections.map((fn) => fn(r)).filter(Boolean),
+      h("div", { class: "section" },
+        h("div", { class: "section-head" }, h("h2", {}, T.rHosts), h("span", { class: "n" }, String(r.hosts.length))),
+        h("div", { class: "panel" }, h("table", { class: "htable hosts" },
+          h("thead", {}, h("tr", {}, h("th", {}, T.rHost), h("th", {}, T.rAddr), h("th", {}, T.rTech), h("th", {}, T.rServices))),
+          h("tbody", {}, r.hosts.map((x) => {
+            const techs = r.technologies[x.name] || [];
+            const ports = portsBy[x.name] || [];
+            return h("tr", { class: x.resolves ? "" : "dead" },
+              h("td", { class: "site" }, x.name, x.cname ? h("small", { class: "cname" }, `→ ${x.cname}`) : null),
+              h("td", { class: "addr" }, x.resolves ? (x.addresses.join(", ") || "CNAME") : T.rNoResolve),
+              h("td", {}, techs.length ? h("div", { class: "chips" }, techs.map((tc) =>
+                h("span", { class: "chip", title: tc.evidence }, tc.name, tc.version ? h("b", {}, " " + tc.version) : null))) : "—"),
+              h("td", {}, ports.length ? h("div", { class: "chips" }, ports.map((p) =>
+                h("span", { class: "chip port" + (p.dangerous ? " risky" : ""), title: [p.note, p.banner].filter(Boolean).join(" · ") },
+                  String(p.port), h("small", {}, " " + p.service)))) : "—"));
+          })))))].filter(Boolean));
+  }
+
+  async function past() {
+    const items = await api("/api/recon").catch(() => []);
+    if (!items.length || stage().querySelector(".recon-head") || busy) return;
+    const T = t();
+    stage().replaceChildren(h("div", { class: "section" },
+      h("div", { class: "section-head" }, h("h2", {}, T.rPast), h("span", { class: "n" }, String(items.length))),
+      h("div", { class: "panel" }, h("table", { class: "htable" }, h("tbody", {}, items.map((i) =>
+        h("tr", {},
+          h("td", { class: "site" }, i.domain),
+          h("td", { class: "when" }, new Date(i.started_at).toLocaleString(SL.lang())),
+          h("td", {}, T.rHostsN(i.hosts)),
+          h("td", {}, `${i.findings} ${T.rFindings.toLowerCase()}`),
+          h("td", {}, h("div", { class: "row-actions" },
+            h("button", { type: "button", class: "icon-btn", onclick: async () => render(await api(`/api/recon/${i.id}`)) }, T.rOpen))))))))));
+  }
+
+  $("#recon-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if (busy) return;
+    const input = $("#recon-domain"), err = $("#recon-error"), btn = $("#recon-btn");
+    const domain = input.value.trim();
+    if (!domain) { err.textContent = t().emptyTarget; err.hidden = false; input.focus(); return; }
+    err.hidden = true;
+    busy = true; btn.disabled = true;
+    try {
+      const { job } = await api("/api/recon", { domain, project: $("#project-select").value });
+      running(domain, { done: [] });
+      for (;;) {
+        await new Promise((res) => setTimeout(res, 400));
+        const j = await api(`/api/job/${job}`);
+        if (j.status === "running") { running(domain, j); continue; }
+        if (j.status === "error") { stage().replaceChildren(h("div", { class: "panel alert", role: "alert" }, icon("alert"), h("div", {}, h("strong", {}, t().failed), h("p", {}, j.error)))); break; }
+        render(await api(`/api/recon/${j.result}`));
+        break;
+      }
+    } catch (e) {
+      stage().replaceChildren(h("div", { class: "panel alert", role: "alert" }, h("p", {}, e.message)));
+    } finally { busy = false; btn.disabled = false; }
+  });
+
+  SL.openRecon = async (id) => { SL.setView("recon"); render(await api(`/api/recon/${id}`)); };
+  SL.onView.recon = () => { if (!current) past(); };
+  SL.onLang.push(() => { if (current && !$("#view-recon").hidden) render(current); });
+})();

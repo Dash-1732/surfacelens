@@ -349,3 +349,27 @@ button.mini-grade { background: transparent; cursor: pointer; }
   .project-row .p-sites, .project-row > svg { display: none; }
   .pgrid { grid-template-columns: 1fr; }
 }
+
+/* domain audit */
+.recon-head { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 20px 22px; flex-wrap: wrap; }
+.mono-host { font: 600 21px var(--mono); overflow-wrap: anywhere; }
+.rtiles { display: grid; grid-template-columns: repeat(4, minmax(96px, 1fr)); gap: 10px; }
+.rtile { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); min-width: 96px; }
+.rtile strong { font: 700 24px var(--sans); font-variant-numeric: tabular-nums; }
+.rtile span { color: var(--ink-2); font-size: 13px; }
+.rtile small { color: var(--ink-3); font-size: 12px; }
+.rtile.bad strong, .rtile.bad small { color: var(--critical); }
+.rtile.warn strong { color: var(--medium); }
+.rtile.ok strong { color: var(--ok); }
+.recon-note { margin: 12px 0 0; }
+.hosts td { vertical-align: top; }
+.hosts tr.dead td { color: var(--ink-3); }
+.cname { display: block; color: var(--ink-3); font: 12px var(--mono); margin-top: 3px; }
+.addr { font: 13px var(--mono); color: var(--ink-2); }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { font-size: 12.5px; padding: 3px 8px; border-radius: 6px; background: var(--sheet-2); border: 1px solid var(--line-2); white-space: nowrap; }
+.chip b { font: 600 12px var(--mono); color: var(--cyan); }
+.chip.port { font-family: var(--mono); }
+.chip.port small { font-family: var(--sans); color: var(--ink-3); }
+.chip.risky { border-color: color-mix(in srgb, var(--critical) 60%, var(--line)); color: var(--critical); }
+@media (max-width: 860px) { .rtiles { grid-template-columns: repeat(2, 1fr); width: 100%; } }

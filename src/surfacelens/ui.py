@@ -42,7 +42,7 @@ LAST_SEEN = [time.monotonic()]
 
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
        "font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-STATIC = {"/app.js": "application/javascript", "/projects.js": "application/javascript", "/app.css": "text/css", "/fr.json": "application/json"}
+STATIC = {"/app.js": "application/javascript", "/projects.js": "application/javascript", "/recon.js": "application/javascript", "/app.css": "text/css", "/fr.json": "application/json"}
 EXPORTS = {"html": ("text/html", "html"), "json": ("application/json", "json"), "md": ("text/markdown", "md"),
            "sarif": ("application/sarif+json", "sarif")}
 
@@ -50,7 +50,8 @@ EXPORTS = {"html": ("text/html", "html"), "json": ("application/json", "json"), 
 class Store:
     """Scan history on disk (~/.surfacelens/history.json) plus in-flight jobs in memory."""
 
-    def __init__(self, path: Path = HISTORY_FILE) -> None:
+    def __init__(self, path: Path | None = None) -> None:
+        path = path or HISTORY_FILE
         self.path = path
         self.lock = threading.Lock()
         self.jobs: dict[str, dict] = {}
@@ -59,7 +60,7 @@ class Store:
         except (OSError, ValueError):
             self.items = []
 
-    def add(self, result: ScanResult, project: str = "") -> str:
+    def add(self, result, project: str = "") -> str:
         rid = uuid.uuid4().hex[:12]
         with self.lock:
             self.items.insert(0, {"id": rid, "project": project, **result.to_dict()})
@@ -76,6 +77,10 @@ class Store:
             self.items = [i for i in self.items if i["id"] != rid]
             self.path.write_text(json.dumps(self.items, ensure_ascii=False), encoding="utf-8")
 
+    def recon_summaries(self) -> list[dict]:
+        return [{"id": i["id"], "domain": i["domain"], "started_at": i["started_at"], "project": i.get("project", ""),
+                 "hosts": len(i["hosts"]), "ports": len(i["ports"]), "findings": len(i["findings"])} for i in self.items]
+
     def summaries(self) -> list[dict]:
         return [{k: i.get(k, "") for k in ("id", "target", "started_at", "score", "grade", "profile", "project")}
                 | {"counts": i["counts"]} for i in self.items]
@@ -87,6 +92,8 @@ class App:
         self.allow_private = allow_private
         self.store = store or Store()
         self.projects = projects or ProjectStore()
+        self.recon = Store(DATA_DIR / "recon.json")
+        self.recon.jobs = self.store.jobs  # one job table for both kinds
 
     def scope(self) -> list[str]:
         return [s for p in self.projects.list() for s in p.active_scope()]
@@ -118,6 +125,31 @@ class App:
 
         threading.Thread(target=run, daemon=True).start()
         return jid
+
+
+def _start_recon(app: App, domain: str, project: str) -> str:
+    from .recon.engine import run_recon
+
+    jid = uuid.uuid4().hex[:12]
+    job = {"status": "running", "done": [], "total": 3, "result": None, "error": None, "kind": "recon"}
+    app.store.jobs[jid] = job
+
+    def progress(step: str, done: int, total: int) -> None:
+        if step != "done":
+            job["current"] = step
+        job["done"] = ["subdomains", "tech", "ports"][:done]
+
+    def run() -> None:
+        try:
+            res = run_recon(domain, scope=app.scope(), progress=progress)
+            job.update(status="done", result=app.recon.add(res, project))
+        except (TargetError, ValueError) as exc:
+            job.update(status="error", error=str(exc))
+        except Exception as exc:
+            job.update(status="error", error=f"{type(exc).__name__}: {exc}")
+
+    threading.Thread(target=run, daemon=True).start()
+    return jid
 
 
 def make_handler(app: App):
@@ -167,6 +199,11 @@ def make_handler(app: App):
                 return self._send(200, (WEB / "icon.svg").read_bytes(), "image/svg+xml")
             if path == "/api/history":
                 return self._json(200, app.store.summaries())
+            if path == "/api/recon":
+                return self._json(200, app.recon.recon_summaries())
+            if path.startswith("/api/recon/"):
+                item = app.recon.get(path.rsplit("/", 1)[1])
+                return self._json(200, item) if item else self._json(404, {"error": "not found"})
             if path == "/api/projects":
                 return self._json(200, [asdict(p) for p in app.projects.list()])
             if path == "/api/scope-check":
@@ -208,6 +245,14 @@ def make_handler(app: App):
                     return self._json(400, {"error": "empty target"})
                 return self._json(202, {"job": app.start_job(target, bool(data.get("active")),
                                                              str(data.get("project", ""))[:20])})
+            if self.path == "/api/recon":
+                domain = str(data.get("domain", "")).strip()[:300]
+                if not domain:
+                    return self._json(400, {"error": "empty domain"})
+                return self._json(202, {"job": _start_recon(app, domain, str(data.get("project", ""))[:20])})
+            if self.path == "/api/recon/delete":
+                app.recon.delete(str(data.get("id", "")))
+                return self._json(200, {"ok": True})
             if self.path == "/api/projects/save":
                 try:
                     return self._json(200, asdict(app.projects.upsert(data)))
