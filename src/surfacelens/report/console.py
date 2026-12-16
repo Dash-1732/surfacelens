@@ -7,8 +7,13 @@ import sys
 
 from ..models import ScanResult, Severity
 
-COLORS = {Severity.CRITICAL: "\033[1;97;41m", Severity.HIGH: "\033[1;31m", Severity.MEDIUM: "\033[33m",
-          Severity.LOW: "\033[36m", Severity.INFO: "\033[2m"}
+COLORS = {
+    Severity.CRITICAL: "\033[1;97;41m",
+    Severity.HIGH: "\033[1;31m",
+    Severity.MEDIUM: "\033[33m",
+    Severity.LOW: "\033[36m",
+    Severity.INFO: "\033[2m",
+}
 RESET, BOLD, DIM = "\033[0m", "\033[1m", "\033[2m"
 
 
@@ -24,8 +29,11 @@ def render_console(results: list[ScanResult], color: bool | None = None) -> str:
 
     lines: list[str] = []
     for res in results:
-        lines.append(c(BOLD, f"\n{res.target}") + f"  score {res.score}/100  grade {res.grade}"
-                     + c(DIM, f"  ({res.duration_s:.1f}s, {len(res.checks_run)} checks)"))
+        lines.append(
+            c(BOLD, f"\n{res.target}")
+            + f"  score {res.score}/100  grade {res.grade}"
+            + c(DIM, f"  ({res.duration_s:.1f}s, {len(res.checks_run)} checks)")
+        )
         if res.profile:
             lines.append(c(DIM, f"  profile: {res.profile}"))
         if not res.findings and not res.errors:

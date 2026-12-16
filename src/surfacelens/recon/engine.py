@@ -34,6 +34,8 @@ def _public(addr: str) -> bool:
         return is_public_ip(addr)
     except ValueError:
         return True
+
+
 MAX_PORT_HOSTS = 15
 
 
@@ -52,13 +54,17 @@ class ReconResult:
 
     def to_dict(self) -> dict:
         return {
-            "kind": "recon", "domain": self.domain, "started_at": self.started_at,
+            "kind": "recon",
+            "domain": self.domain,
+            "started_at": self.started_at,
             "duration_s": round(self.duration_s, 2),
             "hosts": [h.to_dict() for h in self.hosts],
             "technologies": {h: [t.to_dict() for t in ts] for h, ts in self.technologies.items()},
-            "ports": [p.to_dict() for p in self.ports], "port_scan": self.port_scan,
+            "ports": [p.to_dict() for p in self.ports],
+            "port_scan": self.port_scan,
             "findings": [f.to_dict() for f in sorted(self.findings, key=lambda f: (-f.severity, f.id))],
-            "errors": self.errors, **self.extra,
+            "errors": self.errors,
+            **self.extra,
         }
 
 
@@ -68,19 +74,30 @@ def port_findings(ports: list[OpenPort], addresses: dict[str, list[str]] | None 
         if p.dangerous:
             addrs = (addresses or {}).get(p.host) or [p.host]
             where = "from the Internet" if any(_public(a) for a in addrs) else "on the network"
-            out.append(Finding(
-                id=f"recon.port.{p.port}", title=f"{p.service} (port {p.port}) is reachable {where} on {p.host}",
-                severity=Severity.HIGH if p.port in (23, 445, 3389, 6379, 9200, 27017) else Severity.MEDIUM,
-                description=p.note, evidence=f"{p.host}:{p.port} open" + (f" - {p.banner}" if p.banner else ""),
-                remediation="Close the port at the firewall or restrict it to a VPN / allow-list of addresses.",
-                cwe=284,
-            ))
+            out.append(
+                Finding(
+                    id=f"recon.port.{p.port}",
+                    title=f"{p.service} (port {p.port}) is reachable {where} on {p.host}",
+                    severity=Severity.HIGH if p.port in (23, 445, 3389, 6379, 9200, 27017) else Severity.MEDIUM,
+                    description=p.note,
+                    evidence=f"{p.host}:{p.port} open" + (f" - {p.banner}" if p.banner else ""),
+                    remediation="Close the port at the firewall or restrict it to a VPN / allow-list of addresses.",
+                    cwe=284,
+                )
+            )
     return out
 
 
-def run_recon(domain: str, *, scope: list[str] | None, dns: DohResolver | None = None,
-              http: HttpClient | None = None, progress=None, steps: tuple[str, ...] = STEPS,
-              discover_fn=discover) -> ReconResult:
+def run_recon(
+    domain: str,
+    *,
+    scope: list[str] | None,
+    dns: DohResolver | None = None,
+    http: HttpClient | None = None,
+    progress=None,
+    steps: tuple[str, ...] = STEPS,
+    discover_fn=discover,
+) -> ReconResult:
     """``scope``: hosts authorised for the active port scan (None disables the gate, as on the CLI)."""
     t0 = time.monotonic()
     target = parse_target(domain)
@@ -109,6 +126,7 @@ def run_recon(domain: str, *, scope: list[str] | None, dns: DohResolver | None =
 
     say("tech", 1, 6)
     if "tech" in steps:
+
         def fp(h: Host) -> tuple[str, list[Technology]]:
             if h.name == domain and target.port not in (80, 443):  # an explicit port was given
                 try:
@@ -121,6 +139,7 @@ def run_recon(domain: str, *, scope: list[str] | None, dns: DohResolver | None =
                 except OSError:
                     continue
             return h.name, []
+
         with ThreadPoolExecutor(max_workers=8) as pool:
             res.technologies = {name: techs for name, techs in pool.map(fp, live[:MAX_WEB_HOSTS]) if techs}
 
@@ -155,8 +174,9 @@ def run_recon(domain: str, *, scope: list[str] | None, dns: DohResolver | None =
     say("ports", 5, 6)
     if "ports" in steps:
         allowed = [h for h in live if scope is None or host_in_scope(h.name, scope)]
-        allowed = [h for h in allowed if not h.addresses or all(is_public_ip(a) or scope is not None
-                                                                for a in h.addresses)]
+        allowed = [
+            h for h in allowed if not h.addresses or all(is_public_ip(a) or scope is not None for a in h.addresses)
+        ]
         if allowed:
             res.port_scan = "done" if len(allowed) == len(live) else "partial"
             for h in allowed[:MAX_PORT_HOSTS]:

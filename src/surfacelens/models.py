@@ -118,17 +118,29 @@ class ScanResult:
     @classmethod
     def from_dict(cls, d: dict) -> ScanResult:
         def finding(x: dict) -> Finding:
-            return Finding(id=x["id"], title=x["title"], severity=Severity.parse(x["severity"]),
-                           description=x.get("description", ""), remediation=x.get("remediation", ""),
-                           evidence=x.get("evidence", ""), references=tuple(x.get("references", ())), cwe=x.get("cwe"))
+            return Finding(
+                id=x["id"],
+                title=x["title"],
+                severity=Severity.parse(x["severity"]),
+                description=x.get("description", ""),
+                remediation=x.get("remediation", ""),
+                evidence=x.get("evidence", ""),
+                references=tuple(x.get("references", ())),
+                cwe=x.get("cwe"),
+            )
 
         return cls(
-            target=d["target"], started_at=d["started_at"], duration_s=d.get("duration_s", 0.0),
+            target=d["target"],
+            started_at=d["started_at"],
+            duration_s=d.get("duration_s", 0.0),
             findings=[finding(x) for x in d.get("findings", [])],
             errors=[CheckError(**e) for e in d.get("errors", [])],
-            checks_run=list(d.get("checks_run", [])), profile=d.get("profile", ""),
-            measurements=[Measurement(**{**m, "scale": tuple(m["scale"]), "ref": tuple(m["ref"])})
-                          for m in d.get("measurements", [])],
+            checks_run=list(d.get("checks_run", [])),
+            profile=d.get("profile", ""),
+            measurements=[
+                Measurement(**{**m, "scale": tuple(m["scale"]), "ref": tuple(m["ref"])})
+                for m in d.get("measurements", [])
+            ],
             not_applicable=[(finding(x), x.get("reason", "")) for x in d.get("not_applicable", [])],
             fixes=d.get("fixes", {}),
         )

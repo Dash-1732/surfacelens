@@ -1,9 +1,9 @@
 """Command-line interface.
 
-    surfacelens example.com                  quick passive scan
-    surfacelens example.com --active         add light active probes
-    surfacelens -i sites.txt -f html -o report.html
-    surfacelens ui                           local web interface
+surfacelens example.com                  quick passive scan
+surfacelens example.com --active         add light active probes
+surfacelens -i sites.txt -f html -o report.html
+surfacelens ui                           local web interface
 """
 
 from __future__ import annotations
@@ -36,8 +36,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-o", "--output", type=Path, help="write the report to a file instead of stdout")
     p.add_argument("--only", default="", help="comma-separated checks to run")
     p.add_argument("--skip", default="", help="comma-separated checks to skip")
-    p.add_argument("--fail-on", default="", metavar="SEVERITY",
-                   help="exit with code 1 if a finding is at least this severe (for CI)")
+    p.add_argument(
+        "--fail-on",
+        default="",
+        metavar="SEVERITY",
+        help="exit with code 1 if a finding is at least this severe (for CI)",
+    )
     p.add_argument("--timeout", type=float, default=10.0, help="network timeout in seconds (default 10)")
     p.add_argument("--allow-private", action="store_true", help="allow private/loopback targets (your own lab)")
     p.add_argument("--list-checks", action="store_true", help="list available checks and exit")
@@ -71,14 +75,21 @@ def main(argv: list[str] | None = None) -> int:
     if args.targets in (["ui"], ["app"]):
         from .ui import serve
 
-        serve(port=args.port, allow_private=args.allow_private, open_browser=not args.no_open,
-              app_mode=args.targets == ["app"])
+        serve(
+            port=args.port,
+            allow_private=args.allow_private,
+            open_browser=not args.no_open,
+            app_mode=args.targets == ["app"],
+        )
         return EXIT_OK
 
     targets = list(args.targets)
     if args.input:
-        targets += [line.strip() for line in args.input.read_text(encoding="utf-8").splitlines()
-                    if line.strip() and not line.lstrip().startswith("#")]
+        targets += [
+            line.strip()
+            for line in args.input.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        ]
     if not targets:
         build_parser().print_usage(sys.stderr)
         print("surfacelens: error: give at least one target (or 'ui')", file=sys.stderr)
@@ -86,8 +97,13 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         fail_on = Severity.parse(args.fail_on) if args.fail_on else None
-        opts = ScanOptions(active=args.active, only=_split(args.only), skip=_split(args.skip),
-                           timeout=args.timeout, allow_private=args.allow_private)
+        opts = ScanOptions(
+            active=args.active,
+            only=_split(args.only),
+            skip=_split(args.skip),
+            timeout=args.timeout,
+            allow_private=args.allow_private,
+        )
     except ValueError as exc:
         print(f"surfacelens: error: {exc}", file=sys.stderr)
         return EXIT_USAGE

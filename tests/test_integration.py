@@ -6,7 +6,6 @@ import json
 import unittest
 
 from lab_server import start
-
 from surfacelens.cli import main
 from surfacelens.report import RENDERERS
 from surfacelens.scanner import ScanOptions, scan
@@ -28,8 +27,14 @@ class LabScanTests(unittest.TestCase):
 
     def test_detects_lab_weaknesses(self):
         expected = {
-            "tls.not_used", "headers.csp.missing", "headers.clickjacking", "disclosure.version_headers",
-            "exposure.git.HEAD", "exposure.env", "cors.reflects_origin", "methods.trace",
+            "tls.not_used",
+            "headers.csp.missing",
+            "headers.clickjacking",
+            "disclosure.version_headers",
+            "exposure.git.HEAD",
+            "exposure.env",
+            "cors.reflects_origin",
+            "methods.trace",
         }
         self.assertTrue(expected <= self.ids, expected - self.ids)
 
@@ -52,8 +57,9 @@ class LabScanTests(unittest.TestCase):
     def test_html_report_escapes_evidence(self):
         from surfacelens.models import Finding, ScanResult, Severity
 
-        evil = ScanResult("https://a.io/", "now", 0.1,
-                          findings=[Finding("x", "<script>alert(1)</script>", Severity.LOW, "d")])
+        evil = ScanResult(
+            "https://a.io/", "now", 0.1, findings=[Finding("x", "<script>alert(1)</script>", Severity.LOW, "d")]
+        )
         html = RENDERERS["html"]([evil])
         self.assertNotIn("<script>alert(1)", html)
         self.assertIn("&lt;script&gt;", html)
@@ -79,8 +85,20 @@ class ScopeTests(unittest.TestCase):
         server = start()
         try:
             url = f"http://127.0.0.1:{server.server_address[1]}/"
-            code = main([url, "--allow-private", "--skip", "dns,securitytxt", "-f", "json",
-                         "-o", "NUL" if __import__("os").name == "nt" else "/dev/null", "--fail-on", "medium"])
+            code = main(
+                [
+                    url,
+                    "--allow-private",
+                    "--skip",
+                    "dns,securitytxt",
+                    "-f",
+                    "json",
+                    "-o",
+                    "NUL" if __import__("os").name == "nt" else "/dev/null",
+                    "--fail-on",
+                    "medium",
+                ]
+            )
             self.assertEqual(code, 1)
         finally:
             server.shutdown()
@@ -96,8 +114,9 @@ class ScopeGateTests(unittest.TestCase):
             url = f"http://127.0.0.1:{server.server_address[1]}/"
             with self.assertRaises(ScopeError):
                 scan(url, ScanOptions(active=True, allow_private=True, scope=["example.com"]))
-            ok = scan(url, ScanOptions(active=True, allow_private=True, scope=["127.0.0.1"],
-                                       skip=("dns", "securitytxt")))
+            ok = scan(
+                url, ScanOptions(active=True, allow_private=True, scope=["127.0.0.1"], skip=("dns", "securitytxt"))
+            )
             self.assertIn("exposure", ok.checks_run)
             passive = scan(url, ScanOptions(allow_private=True, scope=[], skip=("dns", "securitytxt")))
             self.assertNotIn("exposure", passive.checks_run)

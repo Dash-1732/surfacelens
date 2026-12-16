@@ -77,6 +77,5 @@ def ensure_public(target: Target, resolve=socket.getaddrinfo) -> None:
         ip = info[4][0]
         if not is_public_ip(ip):
             raise TargetError(
-                f"{target.host} resolves to {ip}, which is not a public address "
-                "(use --allow-private for your own lab)"
+                f"{target.host} resolves to {ip}, which is not a public address (use --allow-private for your own lab)"
             )

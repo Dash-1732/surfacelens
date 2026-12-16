@@ -8,10 +8,23 @@ from surfacelens.report.client import mapping, render_client
 
 
 def scan():
-    return {"target": "https://shop.io/", "grade": "D", "score": 52, "counts": {"high": 1, "low": 1},
-            "findings": [{"id": "exposure.env", "title": ".env exposed", "severity": "high", "description": "d",
-                          "remediation": "r", "evidence": "<script>x</script>"},
-                         {"id": "headers.nosniff.missing", "title": "X", "severity": "low", "description": "", "remediation": ""}]}
+    return {
+        "target": "https://shop.io/",
+        "grade": "D",
+        "score": 52,
+        "counts": {"high": 1, "low": 1},
+        "findings": [
+            {
+                "id": "exposure.env",
+                "title": ".env exposed",
+                "severity": "high",
+                "description": "d",
+                "remediation": "r",
+                "evidence": "<script>x</script>",
+            },
+            {"id": "headers.nosniff.missing", "title": "X", "severity": "low", "description": "", "remediation": ""},
+        ],
+    }
 
 
 class ClientReportTests(unittest.TestCase):

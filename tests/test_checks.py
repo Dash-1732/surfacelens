@@ -90,8 +90,10 @@ class TlsTests(unittest.TestCase):
 class SecurityTxtTests(unittest.TestCase):
     def test_states(self):
         self.assertEqual(ids(evaluate_security_txt(404, "")), {"securitytxt.missing"})
-        self.assertEqual(ids(evaluate_security_txt(200, "Contact: mailto:a@b.c\nExpires: 2001-01-01T00:00:00Z")),
-                         {"securitytxt.expired"})
+        self.assertEqual(
+            ids(evaluate_security_txt(200, "Contact: mailto:a@b.c\nExpires: 2001-01-01T00:00:00Z")),
+            {"securitytxt.expired"},
+        )
         self.assertEqual(evaluate_security_txt(200, "Contact: mailto:a@b.c\nExpires: 2999-01-01T00:00:00Z"), [])
 
 

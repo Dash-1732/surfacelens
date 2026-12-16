@@ -53,8 +53,11 @@ class Profile:
 
     @property
     def summary(self) -> str:
-        kind = "web application with a login form" if self.has_login else (
-            "web application" if self.kind == "application" else "static site")
+        kind = (
+            "web application with a login form"
+            if self.has_login
+            else ("web application" if self.kind == "application" else "static site")
+        )
         return f"{kind} on {self.platform}" if self.platform else kind
 
 
@@ -87,7 +90,10 @@ def apply_profile(findings: list[Finding], profile: Profile) -> tuple[list[Findi
             skipped.append(NotApplicable(f, f"managed by {profile.platform}, not by the site owner"))
             continue
         if profile.has_login and f.id.startswith(LOGIN_SENSITIVE) and f.severity < Severity.HIGH:
-            f = replace(f, severity=Severity(f.severity + 1),
-                        description=f.description + " Raised one level: this page contains a login form.")
+            f = replace(
+                f,
+                severity=Severity(f.severity + 1),
+                description=f.description + " Raised one level: this page contains a login form.",
+            )
         kept.append(f)
     return kept, skipped

@@ -14,11 +14,43 @@ from ..models import Finding, Severity
 
 MAX_CANDIDATES = 160
 KEYBOARD = {  # AZERTY and QWERTY neighbours share most keys; QWERTY rows are used
-    "q": "wa", "w": "qes", "e": "wrd", "r": "etf", "t": "ryg", "y": "tuh", "u": "yij", "i": "uok", "o": "ipl",
-    "p": "ol", "a": "qsz", "s": "adw", "d": "sfe", "f": "dgr", "g": "fht", "h": "gjy", "j": "hku", "k": "jli",
-    "l": "kop", "z": "asx", "x": "zsc", "c": "xvd", "v": "cbf", "b": "vng", "n": "bmh", "m": "nj",
+    "q": "wa",
+    "w": "qes",
+    "e": "wrd",
+    "r": "etf",
+    "t": "ryg",
+    "y": "tuh",
+    "u": "yij",
+    "i": "uok",
+    "o": "ipl",
+    "p": "ol",
+    "a": "qsz",
+    "s": "adw",
+    "d": "sfe",
+    "f": "dgr",
+    "g": "fht",
+    "h": "gjy",
+    "j": "hku",
+    "k": "jli",
+    "l": "kop",
+    "z": "asx",
+    "x": "zsc",
+    "c": "xvd",
+    "v": "cbf",
+    "b": "vng",
+    "n": "bmh",
+    "m": "nj",
 }
-HOMOGLYPHS = {"o": ["0"], "l": ["1", "i"], "i": ["1", "l"], "m": ["rn"], "w": ["vv"], "e": ["3"], "a": ["4"], "s": ["5"]}
+HOMOGLYPHS = {
+    "o": ["0"],
+    "l": ["1", "i"],
+    "i": ["1", "l"],
+    "m": ["rn"],
+    "w": ["vv"],
+    "e": ["3"],
+    "a": ["4"],
+    "s": ["5"],
+}
 TLDS = ("com", "net", "org", "co", "io", "info", "biz", "app", "online", "site", "xyz", "fr", "ma", "eu", "shop")
 
 
@@ -47,19 +79,18 @@ def permutations(domain: str) -> dict[str, str]:
 
     def add(n: str, kind: str, t: str = tld) -> None:
         cand = f"{n}.{t}"
-        if n and n != name or t != tld:
-            if n.strip("-") == n and cand != domain:
-                out.setdefault(cand, kind)
+        if n and (n != name or t != tld) and n.strip("-") == n and cand != domain:
+            out.setdefault(cand, kind)
 
     for i in range(len(name)):
-        add(name[:i] + name[i + 1:], "omission")
+        add(name[:i] + name[i + 1 :], "omission")
         add(name[:i] + name[i] + name[i:], "repetition")
         if i < len(name) - 1:
-            add(name[:i] + name[i + 1] + name[i] + name[i + 2:], "transposition")
+            add(name[:i] + name[i + 1] + name[i] + name[i + 2 :], "transposition")
         for k in KEYBOARD.get(name[i], ""):
-            add(name[:i] + k + name[i + 1:], "keyboard")
+            add(name[:i] + k + name[i + 1 :], "keyboard")
         for g in HOMOGLYPHS.get(name[i], []):
-            add(name[:i] + g + name[i + 1:], "homoglyph")
+            add(name[:i] + g + name[i + 1 :], "homoglyph")
         if 0 < i < len(name):
             add(name[:i] + "-" + name[i:], "hyphenation")
     for t in TLDS:
@@ -91,13 +122,16 @@ def lookalike_findings(domain: str, found: list[Lookalike]) -> list[Finding]:
     if not found:
         return []
     with_mail = [x for x in found if x.mx]
-    return [Finding(
-        id="recon.typosquat", title=f"{len(found)} lookalike domains of {domain} are registered"
-                                    + (f", {len(with_mail)} with a mail server" if with_mail else ""),
-        severity=Severity.MEDIUM if with_mail else Severity.LOW,
-        description="Lookalike domains are used to phish customers and staff. Some may be yours or harmless: "
-                    "check who owns each one.",
-        evidence=", ".join(x.domain for x in (with_mail + [x for x in found if not x.mx])[:12]),
-        remediation="Register the most dangerous variants yourself, watch the others, and report abusive ones "
-                    "to the registrar. DMARC at p=reject stops exact-domain spoofing, not lookalikes.",
-    )]
+    return [
+        Finding(
+            id="recon.typosquat",
+            title=f"{len(found)} lookalike domains of {domain} are registered"
+            + (f", {len(with_mail)} with a mail server" if with_mail else ""),
+            severity=Severity.MEDIUM if with_mail else Severity.LOW,
+            description="Lookalike domains are used to phish customers and staff. Some may be yours or harmless: "
+            "check who owns each one.",
+            evidence=", ".join(x.domain for x in (with_mail + [x for x in found if not x.mx])[:12]),
+            remediation="Register the most dangerous variants yourself, watch the others, and report abusive ones "
+            "to the registrar. DMARC at p=reject stops exact-domain spoofing, not lookalikes.",
+        )
+    ]

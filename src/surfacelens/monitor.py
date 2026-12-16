@@ -67,8 +67,10 @@ class MonitorStore:
     def save(self) -> None:
         self.base.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"monitors": [asdict(m) for m in self.items], "events": self.events[:200]},
-                                  indent=1), encoding="utf-8")
+        tmp.write_text(
+            json.dumps({"monitors": [asdict(m) for m in self.items], "events": self.events[:200]}, indent=1),
+            encoding="utf-8",
+        )
         os.replace(tmp, self.path)
 
     def upsert(self, data: dict) -> Monitor:
@@ -98,23 +100,35 @@ class MonitorStore:
 
 # ---------- comparison ----------
 
+
 def _key(f: dict) -> str:
     return f"{f['id']}|{f.get('title', '')}"
 
 
 def diff_scans(old: dict, new: dict) -> dict:
     o, n = {_key(f): f for f in old.get("findings", [])}, {_key(f): f for f in new.get("findings", [])}
-    return {"kind": "scan", "target": new.get("target", ""), "since": old.get("started_at", ""),
-            "grade": [old.get("grade"), new.get("grade")], "score": [old.get("score"), new.get("score")],
-            "new": [n[k] for k in n if k not in o], "fixed": [o[k] for k in o if k not in n]}
+    return {
+        "kind": "scan",
+        "target": new.get("target", ""),
+        "since": old.get("started_at", ""),
+        "grade": [old.get("grade"), new.get("grade")],
+        "score": [old.get("score"), new.get("score")],
+        "new": [n[k] for k in n if k not in o],
+        "fixed": [o[k] for k in o if k not in n],
+    }
 
 
 def diff_recon(old: dict, new: dict) -> dict:
     def names(d, key, fn):
         return {fn(x) for x in d.get(key, []) or []}
+
     out = {"kind": "recon", "target": new.get("domain", ""), "since": old.get("started_at", "")}
-    for key, fn in (("hosts", lambda h: h["name"]), ("ports", lambda p: f"{p['host']}:{p['port']}"),
-                    ("lookalikes", lambda x: x["domain"]), ("vulns", lambda v: f"{v['host']} {v['technology']} {v.get('cve') or v['id']}")):
+    for key, fn in (
+        ("hosts", lambda h: h["name"]),
+        ("ports", lambda p: f"{p['host']}:{p['port']}"),
+        ("lookalikes", lambda x: x["domain"]),
+        ("vulns", lambda v: f"{v['host']} {v['technology']} {v.get('cve') or v['id']}"),
+    ):
         a, b = names(old, key, fn), names(new, key, fn)
         out[key] = {"new": sorted(b - a), "gone": sorted(a - b)}
     o, n = {_key(f): f for f in old.get("findings", [])}, {_key(f): f for f in new.get("findings", [])}
@@ -146,23 +160,35 @@ def summary(d: dict, lang: str = "fr") -> str:
     parts = []
     if d["kind"] == "scan" and d["grade"][0] != d["grade"][1]:
         parts.append(f"{'note' if fr else 'grade'} {d['grade'][0]} → {d['grade'][1]}")
+
     def n(count: int, one_fr: str, many_fr: str, one_en: str, many_en: str) -> str:
         return f"{count} " + ((one_fr if count == 1 else many_fr) if fr else (one_en if count == 1 else many_en))
+
     if d["new"]:
         parts.append(n(len(d["new"]), "nouveau problème", "nouveaux problèmes", "new issue", "new issues"))
     if d["fixed"]:
         parts.append(n(len(d["fixed"]), "problème corrigé", "problèmes corrigés", "issue fixed", "issues fixed"))
     if d["kind"] == "recon":
-        for key, labels in (("hosts", ("nouvel hôte", "nouveaux hôtes", "new host", "new hosts")),
-                            ("ports", ("nouveau port ouvert", "nouveaux ports ouverts", "new open port", "new open ports")),
-                            ("lookalikes", ("nouveau domaine imitateur", "nouveaux domaines imitateurs", "new lookalike domain",
-                                            "new lookalike domains"))):
+        for key, labels in (
+            ("hosts", ("nouvel hôte", "nouveaux hôtes", "new host", "new hosts")),
+            ("ports", ("nouveau port ouvert", "nouveaux ports ouverts", "new open port", "new open ports")),
+            (
+                "lookalikes",
+                (
+                    "nouveau domaine imitateur",
+                    "nouveaux domaines imitateurs",
+                    "new lookalike domain",
+                    "new lookalike domains",
+                ),
+            ),
+        ):
             if d[key]["new"]:
                 parts.append(n(len(d[key]["new"]), *labels))
     return ", ".join(parts) or ("aucun changement" if fr else "no change")
 
 
 # ---------- alerts ----------
+
 
 def load_settings(base: Path | None = None) -> dict:
     p = (base or DATA_DIR) / SETTINGS_FILE
@@ -172,8 +198,12 @@ def load_settings(base: Path | None = None) -> dict:
 def save_settings(data: dict, base: Path | None = None) -> dict:
     base = base or DATA_DIR
     base.mkdir(parents=True, exist_ok=True)
-    clean = {"windows": bool(data.get("windows", True)), "telegram_token": str(data.get("telegram_token", "")).strip()[:120],
-             "telegram_chat": str(data.get("telegram_chat", "")).strip()[:40], "lang": "en" if data.get("lang") == "en" else "fr"}
+    clean = {
+        "windows": bool(data.get("windows", True)),
+        "telegram_token": str(data.get("telegram_token", "")).strip()[:120],
+        "telegram_chat": str(data.get("telegram_chat", "")).strip()[:40],
+        "lang": "en" if data.get("lang") == "en" else "fr",
+    }
     (base / SETTINGS_FILE).write_text(json.dumps(clean, indent=1), encoding="utf-8")
     return clean
 
@@ -192,8 +222,13 @@ def notify_windows(title: str, body: str) -> bool:
         "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show([Windows.UI.Notifications.ToastNotification]::new($x))"
     )
     try:
-        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], check=True, timeout=20,
-                       capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        subprocess.run(  # noqa: S603 (fixed program, our own script)
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],  # noqa: S607 (system PowerShell)
+            check=True,
+            timeout=20,
+            capture_output=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
         return True
     except (OSError, subprocess.SubprocessError):
         return False
@@ -203,8 +238,11 @@ def notify_telegram(token: str, chat: str, text: str, timeout: float = 10) -> bo
     if not token or not chat:
         return False
     body = f"chat_id={quote(chat)}&text={quote(text)}".encode()
-    req = Request(f"https://api.telegram.org/bot{token}/sendMessage", data=body,
-                  headers={"Content-Type": "application/x-www-form-urlencoded"})
+    req = Request(
+        f"https://api.telegram.org/bot{token}/sendMessage",
+        data=body,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
     try:
         with urlopen(req, timeout=timeout) as r:  # noqa: S310 (fixed https endpoint)
             return json.load(r).get("ok", False)
@@ -222,6 +260,7 @@ def send_alert(text_title: str, text: str, settings: dict) -> list[str]:
 
 
 # ---------- running ----------
+
 
 def run_monitor(m: Monitor, app, store: MonitorStore) -> dict | None:
     """Run one monitor through the app's stores; returns the diff against the previous run."""
@@ -244,11 +283,25 @@ def run_monitor(m: Monitor, app, store: MonitorStore) -> dict | None:
     d = (diff_recon if m.kind == "recon" else diff_scans)(prev, new) if prev else None
     with store.lock:
         m.last_run, m.last_result = _now().isoformat(timespec="seconds"), rid
-        m.last_change = {"summary": summary(d) if d else "", "changed": bool(d and is_change(d)),
-                         "alert": bool(d and is_alert(d))}
+        m.last_change = {
+            "summary": summary(d) if d else "",
+            "changed": bool(d and is_change(d)),
+            "alert": bool(d and is_alert(d)),
+        }
         if d and is_change(d):
-            store.events.insert(0, {"at": m.last_run, "monitor": m.id, "target": m.target, "kind": m.kind,
-                                    "result": rid, "previous": prev["id"], "diff": d, "alert": is_alert(d)})
+            store.events.insert(
+                0,
+                {
+                    "at": m.last_run,
+                    "monitor": m.id,
+                    "target": m.target,
+                    "kind": m.kind,
+                    "result": rid,
+                    "previous": prev["id"],
+                    "diff": d,
+                    "alert": is_alert(d),
+                },
+            )
         store.save()
     if d and is_alert(d):
         settings = load_settings(store.base)
@@ -274,6 +327,7 @@ def run_due(app, store: MonitorStore, now: datetime | None = None) -> int:
 
 # ---------- Windows scheduled task (created only when the user clicks the button) ----------
 
+
 def task_command() -> list[str]:
     exe = Path(sys.executable)
     pyw = exe.with_name("pythonw.exe") if exe.with_name("pythonw.exe").exists() else exe
@@ -286,8 +340,11 @@ def task_command() -> list[str]:
 def task_status() -> bool:
     if sys.platform != "win32":
         return False
-    r = subprocess.run(["schtasks", "/Query", "/TN", TASK_NAME], capture_output=True,
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    r = subprocess.run(  # noqa: S603 (fixed arguments)
+        ["schtasks", "/Query", "/TN", TASK_NAME],  # noqa: S607 (Windows system tool)
+        capture_output=True,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
     return r.returncode == 0
 
 
@@ -300,4 +357,4 @@ def task_set(enabled: bool) -> bool:
         args = ["schtasks", "/Create", "/F", "/SC", "HOURLY", "/TN", TASK_NAME, "/TR", cmd]
     else:
         args = ["schtasks", "/Delete", "/F", "/TN", TASK_NAME]
-    return subprocess.run(args, capture_output=True, creationflags=flags).returncode == 0
+    return subprocess.run(args, capture_output=True, creationflags=flags).returncode == 0  # noqa: S603 (fixed arguments)

@@ -17,8 +17,14 @@ FORM = re.compile(r"<form[^>]+action=[\"']([^\"']+)", re.I)
 INLINE_SCRIPT = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>\s*\S", re.I)
 INLINE_STYLE = re.compile(r"<style[\s>]|\sstyle=[\"']", re.I)
 CONNECT_HINT = re.compile(r"(?:fetch|axios\.\w+|XMLHttpRequest[^;]*open)\(\s*[\"'](https?://[^\"'/]+)", re.I)
-DIRECTIVE_OF = {"script": "script-src", "img": "img-src", "iframe": "frame-src", "source": "media-src",
-                "video": "media-src", "audio": "media-src"}
+DIRECTIVE_OF = {
+    "script": "script-src",
+    "img": "img-src",
+    "iframe": "frame-src",
+    "source": "media-src",
+    "video": "media-src",
+    "audio": "media-src",
+}
 
 
 def _origin(url: str, page: str) -> str | None:
@@ -32,8 +38,9 @@ def _origin(url: str, page: str) -> str | None:
 def suggest_csp(html: str, page_url: str) -> str:
     """A starting CSP that allows what the page loads today and nothing else."""
     own = _origin(page_url, page_url)
-    sources: dict[str, set[str]] = {d: set() for d in ("script-src", "style-src", "img-src", "font-src",
-                                                         "connect-src", "frame-src", "media-src")}
+    sources: dict[str, set[str]] = {
+        d: set() for d in ("script-src", "style-src", "img-src", "font-src", "connect-src", "frame-src", "media-src")
+    }
 
     def allow(directive: str, origin: str | None) -> None:
         if origin:
@@ -63,8 +70,12 @@ def suggest_csp(html: str, page_url: str) -> str:
         vals.discard("'self'")
         if vals:
             parts.append(f"{d} 'self' " + " ".join(sorted(vals)))
-    parts += ["object-src 'none'", "base-uri 'self'",
-              "form-action 'self'" + "".join(f" {o}" for o in sorted(forms - {own})), "frame-ancestors 'none'"]
+    parts += [
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'" + "".join(f" {o}" for o in sorted(forms - {own})),
+        "frame-ancestors 'none'",
+    ]
     if page_url.startswith("https://"):
         parts.append("upgrade-insecure-requests")
     return "; ".join(parts)
@@ -104,8 +115,15 @@ def render(findings: list[Finding], csp: str, host: str) -> dict:
 
     nginx = []
     if redirect:
-        nginx += ["# HTTP -> HTTPS, permanent", "server {", "    listen 80;", f"    server_name {host};",
-                  "    return 301 https://$host$request_uri;", "}", ""]
+        nginx += [
+            "# HTTP -> HTTPS, permanent",
+            "server {",
+            "    listen 80;",
+            f"    server_name {host};",
+            "    return 301 https://$host$request_uri;",
+            "}",
+            "",
+        ]
     nginx += ["# inside the HTTPS server { } block"]
     nginx += [f'add_header {n} "{_q(v)}" always;' for n, v in headers]
     if hide_version:
@@ -123,7 +141,13 @@ def render(findings: list[Finding], csp: str, host: str) -> dict:
     if hide_version:
         apache += ["# in the main server config (not .htaccess):", "ServerTokens Prod", "ServerSignature Off"]
     if redirect:
-        apache += ["", "<VirtualHost *:80>", f"    ServerName {host}", f"    Redirect permanent / https://{host}/", "</VirtualHost>"]
+        apache += [
+            "",
+            "<VirtualHost *:80>",
+            f"    ServerName {host}",
+            f"    Redirect permanent / https://{host}/",
+            "</VirtualHost>",
+        ]
 
     iis = ['<?xml version="1.0" encoding="UTF-8"?>', "<configuration>", "  <system.webServer>"]
     if headers or hide_version:
@@ -135,13 +159,20 @@ def render(findings: list[Finding], csp: str, host: str) -> dict:
     if hide_version:
         iis += ['    <security><requestFiltering removeServerHeader="true" /></security>']
     if redirect:
-        iis += ["    <rewrite><rules>", '      <rule name="HTTPS" stopProcessing="true">', '        <match url="(.*)" />',
-                '        <conditions><add input="{HTTPS}" pattern="off" /></conditions>',
-                '        <action type="Redirect" url="https://{HTTP_HOST}/{R:1}" redirectType="Permanent" />',
-                "      </rule>", "    </rules></rewrite>  <!-- needs the URL Rewrite module -->"]
+        iis += [
+            "    <rewrite><rules>",
+            '      <rule name="HTTPS" stopProcessing="true">',
+            '        <match url="(.*)" />',
+            '        <conditions><add input="{HTTPS}" pattern="off" /></conditions>',
+            '        <action type="Redirect" url="https://{HTTP_HOST}/{R:1}" redirectType="Permanent" />',
+            "      </rule>",
+            "    </rules></rewrite>  <!-- needs the URL Rewrite module -->",
+        ]
     iis += ["  </system.webServer>", "</configuration>"]
     if cookies:
-        iis.insert(2, '  <system.web><httpCookies requireSSL="true" httpOnlyCookies="true" sameSite="Lax" /></system.web>')
+        iis.insert(
+            2, '  <system.web><httpCookies requireSSL="true" httpOnlyCookies="true" sameSite="Lax" /></system.web>'
+        )
 
     cf = ["# Cloudflare Pages / Netlify: file _headers at the root of the published folder", "/*"]
     cf += [f"  {n}: {v}" for n, v in headers]
@@ -159,9 +190,18 @@ def render(findings: list[Finding], csp: str, host: str) -> dict:
     notes = []
     if "'unsafe-inline'" in csp:
         notes.append("inline")
-    return {"headers": [{"name": n, "value": v} for n, v in headers], "csp": csp, "notes": notes,
-            "servers": {"nginx": "\n".join(nginx), "apache": "\n".join(apache), "iis": "\n".join(iis),
-                        "cloudflare": "\n".join(cf), "caddy": "\n".join(caddy)}}
+    return {
+        "headers": [{"name": n, "value": v} for n, v in headers],
+        "csp": csp,
+        "notes": notes,
+        "servers": {
+            "nginx": "\n".join(nginx),
+            "apache": "\n".join(apache),
+            "iis": "\n".join(iis),
+            "cloudflare": "\n".join(cf),
+            "caddy": "\n".join(caddy),
+        },
+    }
 
 
 def detect_server(server_header: str, platform: str | None) -> str:

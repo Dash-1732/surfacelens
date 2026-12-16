@@ -29,8 +29,7 @@ from urllib.request import urlopen
 from . import __version__
 from .checks import load_all
 from .models import ScanResult
-from .monitor import (MonitorStore, diff_scans, load_settings, run_due, save_settings, send_alert, task_set,
-                      task_status)
+from .monitor import MonitorStore, diff_scans, load_settings, run_due, save_settings, send_alert, task_set, task_status
 from .projects import DATA_DIR, ProjectStore, ScopeError
 from .report import RENDERERS
 from .scanner import ScanOptions, scan
@@ -43,11 +42,29 @@ TOKEN = secrets.token_urlsafe(24)
 IDLE_EXIT_S = 180
 LAST_SEEN = [time.monotonic()]
 
-CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
-       "font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-STATIC = {"/app.js": "application/javascript", "/projects.js": "application/javascript", "/report.js": "application/javascript", "/recon.js": "application/javascript", "/vulns.js": "application/javascript", "/mail.js": "application/javascript", "/map.js": "application/javascript", "/fixes.js": "application/javascript", "/monitor.js": "application/javascript", "/app.css": "text/css", "/fr.json": "application/json"}
-EXPORTS = {"html": ("text/html", "html"), "json": ("application/json", "json"), "md": ("text/markdown", "md"),
-           "sarif": ("application/sarif+json", "sarif")}
+CSP = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
+    "font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+)
+STATIC = {
+    "/app.js": "application/javascript",
+    "/projects.js": "application/javascript",
+    "/report.js": "application/javascript",
+    "/recon.js": "application/javascript",
+    "/vulns.js": "application/javascript",
+    "/mail.js": "application/javascript",
+    "/map.js": "application/javascript",
+    "/fixes.js": "application/javascript",
+    "/monitor.js": "application/javascript",
+    "/app.css": "text/css",
+    "/fr.json": "application/json",
+}
+EXPORTS = {
+    "html": ("text/html", "html"),
+    "json": ("application/json", "json"),
+    "md": ("text/markdown", "md"),
+    "sarif": ("application/sarif+json", "sarif"),
+}
 
 
 class Store:
@@ -81,17 +98,31 @@ class Store:
             self.path.write_text(json.dumps(self.items, ensure_ascii=False), encoding="utf-8")
 
     def recon_summaries(self) -> list[dict]:
-        return [{"id": i["id"], "domain": i["domain"], "started_at": i["started_at"], "project": i.get("project", ""),
-                 "hosts": len(i["hosts"]), "ports": len(i["ports"]), "findings": len(i["findings"])} for i in self.items]
+        return [
+            {
+                "id": i["id"],
+                "domain": i["domain"],
+                "started_at": i["started_at"],
+                "project": i.get("project", ""),
+                "hosts": len(i["hosts"]),
+                "ports": len(i["ports"]),
+                "findings": len(i["findings"]),
+            }
+            for i in self.items
+        ]
 
     def summaries(self) -> list[dict]:
-        return [{k: i.get(k, "") for k in ("id", "target", "started_at", "score", "grade", "profile", "project")}
-                | {"counts": i["counts"]} for i in self.items]
+        return [
+            {k: i.get(k, "") for k in ("id", "target", "started_at", "score", "grade", "profile", "project")}
+            | {"counts": i["counts"]}
+            for i in self.items
+        ]
 
 
 class App:
-    def __init__(self, allow_private: bool = False, store: Store | None = None,
-                 projects: ProjectStore | None = None) -> None:
+    def __init__(
+        self, allow_private: bool = False, store: Store | None = None, projects: ProjectStore | None = None
+    ) -> None:
         self.allow_private = allow_private
         self.store = store or Store()
         self.projects = projects or ProjectStore()
@@ -109,10 +140,17 @@ class App:
 
     def monitors_payload(self) -> dict:
         s = load_settings(self.monitors.base)
-        return {"monitors": [asdict(m) for m in self.monitors.items], "events": self.monitors.events[:60],
-                "settings": {"windows": s.get("windows", True), "telegram_chat": s.get("telegram_chat", ""),
-                             "has_token": bool(s.get("telegram_token")), "lang": s.get("lang", "fr")},
-                "task": task_status()}
+        return {
+            "monitors": [asdict(m) for m in self.monitors.items],
+            "events": self.monitors.events[:60],
+            "settings": {
+                "windows": s.get("windows", True),
+                "telegram_chat": s.get("telegram_chat", ""),
+                "has_token": bool(s.get("telegram_token")),
+                "lang": s.get("lang", "fr"),
+            },
+            "task": task_status(),
+        }
 
     def scope(self) -> list[str]:
         return [s for p in self.projects.list() for s in p.active_scope()]
@@ -129,8 +167,11 @@ class App:
 
         def run() -> None:
             try:
-                result = scan(target, ScanOptions(active=active, allow_private=self.allow_private,
-                                                  scope=self.scope()), on_progress=progress)
+                result = scan(
+                    target,
+                    ScanOptions(active=active, allow_private=self.allow_private, scope=self.scope()),
+                    on_progress=progress,
+                )
                 if result.errors and result.errors[0].check == "connect":
                     job.update(status="error", error=result.errors[0].message)
                     return
@@ -182,8 +223,9 @@ def make_handler(app: App):
 
         def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None) -> None:
             self.send_response(code)
-            self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith(("text", "application"))
-                                                    else ""))
+            self.send_header(
+                "Content-Type", ctype + ("; charset=utf-8" if ctype.startswith(("text", "application")) else "")
+            )
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Content-Security-Policy", CSP)
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -222,7 +264,9 @@ def make_handler(app: App):
                 cur = app.store.get(path.rsplit("/", 1)[1])
                 if not cur:
                     return self._json(404, {"error": "not found"})
-                older = [i for i in app.store.items if i["target"] == cur["target"] and i["started_at"] < cur["started_at"]]
+                older = [
+                    i for i in app.store.items if i["target"] == cur["target"] and i["started_at"] < cur["started_at"]
+                ]
                 return self._json(200, diff_scans(older[0], cur) | {"previous": older[0]["id"]} if older else {})
             if path == "/api/history":
                 return self._json(200, app.store.summaries())
@@ -270,8 +314,9 @@ def make_handler(app: App):
                 target = str(data.get("target", "")).strip()[:500]
                 if not target:
                     return self._json(400, {"error": "empty target"})
-                return self._json(202, {"job": app.start_job(target, bool(data.get("active")),
-                                                             str(data.get("project", ""))[:20])})
+                return self._json(
+                    202, {"job": app.start_job(target, bool(data.get("active")), str(data.get("project", ""))[:20])}
+                )
             if self.path == "/api/recon":
                 domain = str(data.get("domain", "")).strip()[:300]
                 if not domain:
@@ -329,8 +374,13 @@ def make_handler(app: App):
             if self.path == "/api/settings/test":
                 s = load_settings(app.monitors.base)
                 fr = s.get("lang", "fr") == "fr"
-                sent = send_alert("SurfaceLens", "Test de notification : les alertes fonctionnent." if fr
-                                  else "Test notification: alerts are working.", s)
+                sent = send_alert(
+                    "SurfaceLens",
+                    "Test de notification : les alertes fonctionnent."
+                    if fr
+                    else "Test notification: alerts are working.",
+                    s,
+                )
                 return self._json(200, {"sent": sent})
             if self.path == "/api/task":
                 ok = task_set(bool(data.get("enabled")))
@@ -352,8 +402,10 @@ def open_window(url: str) -> None:
         path = shutil.which(exe)
         candidates = [path] if path else []
         if exe == "msedge":
-            candidates += [r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-                           r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"]
+            candidates += [
+                r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+            ]
         for c in candidates:
             if c and Path(c).exists():
                 subprocess.Popen([c, f"--app={url}", "--window-size=1320,900"])  # noqa: S603
@@ -382,14 +434,17 @@ def serve(port: int = 8765, open_browser: bool = True, allow_private: bool = Fal
         while True:
             app.run_due_monitors()
             time.sleep(60)
+
     threading.Thread(target=scheduler, daemon=True).start()
     if app_mode:
+
         def watchdog() -> None:
             while True:
                 time.sleep(30)
                 if time.monotonic() - LAST_SEEN[0] > IDLE_EXIT_S:
                     httpd.shutdown()
                     return
+
         threading.Thread(target=watchdog, daemon=True).start()
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
     print(f"SurfaceLens running at {url}  (Ctrl+C to stop)")

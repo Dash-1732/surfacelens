@@ -71,8 +71,9 @@ def grab_banner(sock: socket.socket, host: str, port: int, timeout: float) -> st
         if port in (80, 8080, 443, 8443, 3000):
             sock.sendall(f"HEAD / HTTP/1.0\r\nHost: {host}\r\n\r\n".encode())
             data = sock.recv(1024).decode("latin-1", "replace")
-            server = next((line.split(":", 1)[1].strip() for line in data.splitlines()
-                           if line.lower().startswith("server:")), "")
+            server = next(
+                (line.split(":", 1)[1].strip() for line in data.splitlines() if line.lower().startswith("server:")), ""
+            )
             if server:
                 return server[:120]
             return data.splitlines()[0][:80] if data else ""

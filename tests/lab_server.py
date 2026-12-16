@@ -33,8 +33,10 @@ class VulnerableHandler(BaseHTTPRequestHandler):
             body = FILES[self.path]
             self.send_response(200)
         elif self.path == "/":
-            body = (b'<h1>Lab</h1><script src="/static/jquery-3.4.1.min.js"></script>'
-                    b'<script src="/static/lodash/4.17.15/lodash.min.js"></script>')
+            body = (
+                b'<h1>Lab</h1><script src="/static/jquery-3.4.1.min.js"></script>'
+                b'<script src="/static/lodash/4.17.15/lodash.min.js"></script>'
+            )
             self.send_response(200)
             self.send_header("Set-Cookie", "PHPSESSID=abc123; Path=/")
         else:

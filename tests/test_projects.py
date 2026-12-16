@@ -39,7 +39,9 @@ class StoreTests(unittest.TestCase):
         store = ProjectStore(self.path)
         store.upsert({"name": "Client A", "scope": ["a.io"], "authorized": False})
         self.assertIsNone(store.authorising_project("a.io"))
-        p = store.upsert({"name": "Client B", "scope": ["*.b.io"], "authorized": True, "authorization": "Contrat 12/2026"})
+        p = store.upsert(
+            {"name": "Client B", "scope": ["*.b.io"], "authorized": True, "authorization": "Contrat 12/2026"}
+        )
         self.assertEqual(store.authorising_project("x.b.io").id, p.id)
 
     def test_persistence_update_and_delete(self):

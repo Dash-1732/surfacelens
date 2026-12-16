@@ -39,8 +39,14 @@ def select_checks(opts: ScanOptions) -> list[Check]:
     return [c for c in chosen if opts.active or not c.active]
 
 
-def scan(raw_target: str, opts: ScanOptions | None = None, *, http: HttpClient | None = None,
-         dns: DohResolver | None = None, on_progress=None) -> ScanResult:
+def scan(
+    raw_target: str,
+    opts: ScanOptions | None = None,
+    *,
+    http: HttpClient | None = None,
+    dns: DohResolver | None = None,
+    on_progress=None,
+) -> ScanResult:
     """Run a scan. ``on_progress(check_name, done, total)`` is called as each check finishes."""
     opts = opts or ScanOptions()
     target: Target = parse_target(raw_target)
@@ -52,8 +58,12 @@ def scan(raw_target: str, opts: ScanOptions | None = None, *, http: HttpClient |
     ctx = Context(target=target, http=http or HttpClient(timeout=opts.timeout), dns=dns or DohResolver(opts.timeout))
 
     started = time.monotonic()
-    result = ScanResult(target=target.url, started_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                        duration_s=0.0, checks_run=[c.name for c in checks])
+    result = ScanResult(
+        target=target.url,
+        started_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        duration_s=0.0,
+        checks_run=[c.name for c in checks],
+    )
     try:
         _ = ctx.home  # fail fast and warm the shared cache before fanning out
     except OSError as exc:
@@ -69,7 +79,7 @@ def scan(raw_target: str, opts: ScanOptions | None = None, *, http: HttpClient |
 
     raw = []
     with ThreadPoolExecutor(max_workers=opts.workers) as pool:
-        for done, (check, (findings, error)) in enumerate(zip(checks, pool.map(run_one, checks)), 1):
+        for done, (check, (findings, error)) in enumerate(zip(checks, pool.map(run_one, checks), strict=True), 1):
             raw.extend(findings)
             if error:
                 result.errors.append(error)
@@ -83,10 +93,18 @@ def scan(raw_target: str, opts: ScanOptions | None = None, *, http: HttpClient |
     managed = profile.platform is not None
     order = ["tls", "headers", "cookies", "exposure", "dns"]
     result.measurements = sorted(
-        (replace(m, status=m.status if m.status == "ok" else "na",
-                 ref_text=f"{m.ref_text} (managed by {profile.platform})")
-         if managed and m.id.startswith(("dns.", "tls.protocol")) else m for m in ctx.measurements),
-        key=lambda m: (order.index(m.id.split(".")[0]) if m.id.split(".")[0] in order else 99, m.id))
+        (
+            replace(
+                m,
+                status=m.status if m.status == "ok" else "na",
+                ref_text=f"{m.ref_text} (managed by {profile.platform})",
+            )
+            if managed and m.id.startswith(("dns.", "tls.protocol"))
+            else m
+            for m in ctx.measurements
+        ),
+        key=lambda m: (order.index(m.id.split(".")[0]) if m.id.split(".")[0] in order else 99, m.id),
+    )
     fx = render(result.findings, suggest_csp(ctx.home.text, ctx.home.url), target.host)
     if fx:
         fx["server"] = detect_server(ctx.home.header("Server") or "", profile.platform)

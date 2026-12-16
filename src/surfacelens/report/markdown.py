@@ -12,14 +12,21 @@ def _cell(text: str) -> str:
 def render_markdown(results: list[ScanResult]) -> str:
     out: list[str] = ["# SurfaceLens report", ""]
     for res in results:
-        out += [f"## {res.target}", "",
-                f"**Score {res.score}/100 (grade {res.grade})** · {res.started_at} · {res.duration_s:.1f}s", "",
-                f"Profile: {res.profile}" if res.profile else "", ""]
+        out += [
+            f"## {res.target}",
+            "",
+            f"**Score {res.score}/100 (grade {res.grade})** · {res.started_at} · {res.duration_s:.1f}s",
+            "",
+            f"Profile: {res.profile}" if res.profile else "",
+            "",
+        ]
         if res.findings:
             out += ["| Severity | Finding | Evidence | Fix |", "|---|---|---|---|"]
             for f in res.sorted_findings():
-                out.append(f"| {str(f.severity).upper()} | {_cell(f.title)} | `{_cell(f.evidence[:120])}` "
-                           f"| {_cell(f.remediation)} |")
+                out.append(
+                    f"| {str(f.severity).upper()} | {_cell(f.title)} | `{_cell(f.evidence[:120])}` "
+                    f"| {_cell(f.remediation)} |"
+                )
         else:
             out.append("No issues found.")
         if res.not_applicable:

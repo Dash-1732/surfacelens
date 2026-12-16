@@ -9,7 +9,6 @@ from pathlib import Path
 from unittest import mock
 
 from lab_server import start
-
 from surfacelens import monitor
 from surfacelens.monitor import Monitor, MonitorStore, diff_recon, diff_scans, is_alert, is_change, run_due, summary
 from surfacelens.projects import ProjectStore
@@ -17,8 +16,13 @@ from surfacelens.ui import App, Store
 
 
 def scan(grade, *ids, sev="high"):
-    return {"target": "https://a.io/", "started_at": "2026-01-01", "grade": grade, "score": 0,
-            "findings": [{"id": i, "title": i, "severity": sev} for i in ids]}
+    return {
+        "target": "https://a.io/",
+        "started_at": "2026-01-01",
+        "grade": grade,
+        "score": 0,
+        "findings": [{"id": i, "title": i, "severity": sev} for i in ids],
+    }
 
 
 class DiffTests(unittest.TestCase):
@@ -35,8 +39,12 @@ class DiffTests(unittest.TestCase):
 
     def test_recon_diff_flags_new_port(self):
         old = {"domain": "a.io", "hosts": [{"name": "a.io"}], "ports": [], "findings": []}
-        new = {"domain": "a.io", "hosts": [{"name": "a.io"}, {"name": "dev.a.io"}],
-               "ports": [{"host": "dev.a.io", "port": 3306}], "findings": []}
+        new = {
+            "domain": "a.io",
+            "hosts": [{"name": "a.io"}, {"name": "dev.a.io"}],
+            "ports": [{"host": "dev.a.io", "port": 3306}],
+            "findings": [],
+        }
         d = diff_recon(old, new)
         self.assertEqual(d["hosts"]["new"], ["dev.a.io"])
         self.assertTrue(is_alert(d))
@@ -63,7 +71,9 @@ class RunTests(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 base = Path(tmp)
-                app = App(allow_private=True, store=Store(base / "history.json"), projects=ProjectStore(base / "p.json"))
+                app = App(
+                    allow_private=True, store=Store(base / "history.json"), projects=ProjectStore(base / "p.json")
+                )
                 app.monitors = MonitorStore(base)
                 app.monitors.items.append(Monitor(target=f"http://127.0.0.1:{port}"))
                 with mock.patch.object(monitor, "send_alert") as alert:

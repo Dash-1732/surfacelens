@@ -88,9 +88,15 @@ class ProjectStore:
         scope = [normalise_pattern(s) for s in data.get("scope", []) if str(s).strip()]
         sites = [str(s).strip()[:300] for s in data.get("sites", []) if str(s).strip()][:200]
         authorized = bool(data.get("authorized")) and bool(scope)
-        fields = dict(name=name, client=str(data.get("client", "")).strip()[:120], sites=sites, scope=scope,
-                      authorization=str(data.get("authorization", "")).strip()[:300], authorized=authorized,
-                      notes=str(data.get("notes", "")).strip()[:2000])
+        fields = dict(
+            name=name,
+            client=str(data.get("client", "")).strip()[:120],
+            sites=sites,
+            scope=scope,
+            authorization=str(data.get("authorization", "")).strip()[:300],
+            authorized=authorized,
+            notes=str(data.get("notes", "")).strip()[:2000],
+        )
         with self.lock:
             existing = self.get(str(data.get("id", "")))
             if existing:

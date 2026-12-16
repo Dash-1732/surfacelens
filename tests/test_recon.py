@@ -5,7 +5,6 @@ from __future__ import annotations
 import unittest
 
 from lab_server import start
-
 from surfacelens.http import Response
 from surfacelens.recon.engine import port_findings, run_recon
 from surfacelens.recon.fingerprint import fingerprint
@@ -15,22 +14,38 @@ from surfacelens.recon.subdomains import Host, names_from_ct
 
 class CtTests(unittest.TestCase):
     def test_names_cleaned_and_scoped(self):
-        entries = [{"name_value": "*.Example.com\nwww.example.com"}, {"name_value": "api.example.com"},
-                   {"name_value": "evil-example.com\nexample.com.attacker.io"}, {"name_value": "bad_name.example.com"}]
+        entries = [
+            {"name_value": "*.Example.com\nwww.example.com"},
+            {"name_value": "api.example.com"},
+            {"name_value": "evil-example.com\nexample.com.attacker.io"},
+            {"name_value": "bad_name.example.com"},
+        ]
         self.assertEqual(names_from_ct(entries, "example.com"), ["example.com", "api.example.com", "www.example.com"])
 
 
 class FingerprintTests(unittest.TestCase):
     def test_headers_cookies_markup_and_js_versions(self):
-        html = ('<meta name="generator" content="WordPress 6.4.2">'
-                '<script src="/wp-includes/js/jquery/jquery.min.js?ver=3.7.1"></script>'
-                '<script src="https://cdnjs.cloudflare.com/ajax/libs/lodash/4.17.15/lodash.min.js"></script>'
-                '<script src="/js/bootstrap-4.3.1.min.js"></script>')
-        r = Response("https://a.io/", 200, [("Server", "nginx/1.18.0"), ("X-Powered-By", "PHP/7.4.3"),
-                                            ("Set-Cookie", "PHPSESSID=1; path=/")], html.encode())
+        html = (
+            '<meta name="generator" content="WordPress 6.4.2">'
+            '<script src="/wp-includes/js/jquery/jquery.min.js?ver=3.7.1"></script>'
+            '<script src="https://cdnjs.cloudflare.com/ajax/libs/lodash/4.17.15/lodash.min.js"></script>'
+            '<script src="/js/bootstrap-4.3.1.min.js"></script>'
+        )
+        r = Response(
+            "https://a.io/",
+            200,
+            [("Server", "nginx/1.18.0"), ("X-Powered-By", "PHP/7.4.3"), ("Set-Cookie", "PHPSESSID=1; path=/")],
+            html.encode(),
+        )
         techs = {(t.name, t.version) for t in fingerprint(r)}
-        for expected in [("nginx", "1.18.0"), ("PHP", "7.4.3"), ("WordPress", "6.4.2"), ("jQuery", "3.7.1"),
-                         ("Lodash", "4.17.15"), ("Bootstrap", "4.3.1")]:
+        for expected in [
+            ("nginx", "1.18.0"),
+            ("PHP", "7.4.3"),
+            ("WordPress", "6.4.2"),
+            ("jQuery", "3.7.1"),
+            ("Lodash", "4.17.15"),
+            ("Bootstrap", "4.3.1"),
+        ]:
             self.assertIn(expected, techs)
         self.assertNotIn(("PHP", ""), techs)  # versioned sighting replaces the cookie-only one
         js = [t for t in fingerprint(r) if t.name == "jQuery"][0]
@@ -65,12 +80,22 @@ class VulnTests(unittest.TestCase):
     def test_osv_results_mapped_to_hosts_and_grouped(self):
         from surfacelens.recon.fingerprint import Technology
         from surfacelens.recon.vulns import check_osv, check_php, vuln_findings
+
         jq = Technology("jQuery", "JavaScript library", "3.4.1", "", "npm", "jquery")
         techs = {"a.io": [jq], "b.a.io": [jq], "c.a.io": [Technology("PHP", "language", "7.2.1")]}
         post = lambda url, body: {"results": [{"vulns": [{"id": "GHSA-1"}, {"id": "GHSA-2"}]}]}  # noqa: E731
-        raw = {"GHSA-1": {"id": "GHSA-1", "aliases": ["CVE-2020-11022"], "summary": "XSS", "database_specific": {"severity": "MODERATE"},
-                          "affected": [{"package": {"name": "jquery"}, "ranges": [{"events": [{"introduced": "1.2"}, {"fixed": "3.5.0"}]}]}]},
-               "GHSA-2": {"id": "GHSA-2", "summary": "Proto", "database_specific": {"severity": "HIGH"}, "affected": []}}
+        raw = {
+            "GHSA-1": {
+                "id": "GHSA-1",
+                "aliases": ["CVE-2020-11022"],
+                "summary": "XSS",
+                "database_specific": {"severity": "MODERATE"},
+                "affected": [
+                    {"package": {"name": "jquery"}, "ranges": [{"events": [{"introduced": "1.2"}, {"fixed": "3.5.0"}]}]}
+                ],
+            },
+            "GHSA-2": {"id": "GHSA-2", "summary": "Proto", "database_specific": {"severity": "HIGH"}, "affected": []},
+        }
         vulns = check_osv(techs, post=post, get=lambda url: raw[url.rsplit("/", 1)[1]])
         self.assertEqual(len(vulns), 4)  # two vulns on two hosts, one OSV query
         vulns += check_php(techs)
@@ -89,6 +114,7 @@ class FakeDns:
 
     def query(self, name, rtype):
         from surfacelens.dns import DnsAnswer
+
         recs = self.zone.get((name, rtype))
         known = any(n == name for n, _ in self.zone)
         return DnsAnswer(recs or [], False, 0 if known else 3)
@@ -97,17 +123,22 @@ class FakeDns:
 class MailTests(unittest.TestCase):
     def test_audit_flags_lookups_reports_and_mta_sts(self):
         from surfacelens.recon.mail import audit_mail
+
         incs = " ".join(f"include:s{i}.io" for i in range(11))
-        zone = {("a.io", "MX"): ["10 mx.a.io."], ("a.io", "TXT"): [f"v=spf1 {incs} -all"],
-                ("_dmarc.a.io", "TXT"): ["v=DMARC1; p=reject; pct=50"],
-                ("google._domainkey.a.io", "TXT"): ["v=DKIM1; k=rsa; p=MIIB"]}
+        zone = {
+            ("a.io", "MX"): ["10 mx.a.io."],
+            ("a.io", "TXT"): [f"v=spf1 {incs} -all"],
+            ("_dmarc.a.io", "TXT"): ["v=DMARC1; p=reject; pct=50"],
+            ("google._domainkey.a.io", "TXT"): ["v=DKIM1; k=rsa; p=MIIB"],
+        }
         zone.update({(f"s{i}.io", "TXT"): ["v=spf1 ip4:1.2.3.4 -all"] for i in range(11)})
         report, findings = audit_mail("a.io", FakeDns(zone))
         ids = {f.id for f in findings}
         self.assertEqual(report["spf"]["lookups"], 11)
         self.assertEqual(report["dkim"], ["google"])
-        self.assertTrue({"mail.spf.too_many_lookups", "mail.dmarc.no_reports", "mail.dmarc.partial",
-                         "mail.mta_sts.missing"} <= ids)
+        self.assertTrue(
+            {"mail.spf.too_many_lookups", "mail.dmarc.no_reports", "mail.dmarc.partial", "mail.mta_sts.missing"} <= ids
+        )
         self.assertNotIn("mail.dkim.not_found", ids)
         self.assertEqual(report["score"], {"passed": 3, "total": 5})
 
@@ -115,13 +146,17 @@ class MailTests(unittest.TestCase):
 class TyposquatTests(unittest.TestCase):
     def test_permutations_and_registered_lookalikes(self):
         from surfacelens.recon.typosquat import find_lookalikes, lookalike_findings, permutations, split_domain
+
         self.assertEqual(split_domain("shop.example.co.ma"), ("example", "co.ma"))
         p = permutations("example.com")
         for cand in ("exmple.com", "exaple.com", "examlpe.com", "examp1e.com", "example.net", "example-login.com"):
             self.assertIn(cand, p)
         self.assertNotIn("example.com", p)
-        zone = {("exmple.com", "A"): ["1.2.3.4"], ("exmple.com", "MX"): ["10 mx.exmple.com."],
-                ("example.net", "A"): ["5.6.7.8"]}
+        zone = {
+            ("exmple.com", "A"): ["1.2.3.4"],
+            ("exmple.com", "MX"): ["10 mx.exmple.com."],
+            ("example.net", "A"): ["5.6.7.8"],
+        }
         found = find_lookalikes("example.com", FakeDns(zone))
         self.assertEqual(sorted(x.domain for x in found), ["example.net", "exmple.com"])
         f = lookalike_findings("example.com", found)[0]

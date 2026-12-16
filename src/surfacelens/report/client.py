@@ -20,8 +20,10 @@ from .. import __version__
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 SEV_ORDER = ["critical", "high", "medium", "low", "info"]
-SEV_LABEL = {"fr": {"critical": "Critique", "high": "Élevé", "medium": "Moyen", "low": "Faible", "info": "Info"},
-             "en": {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low", "info": "Info"}}
+SEV_LABEL = {
+    "fr": {"critical": "Critique", "high": "Élevé", "medium": "Moyen", "low": "Faible", "info": "Info"},
+    "en": {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low", "info": "Info"},
+}
 
 # (id prefix, ISO/IEC 27001:2022 Annex A control, OWASP Top 10 2021). First match wins.
 MAPPING = [
@@ -43,47 +45,115 @@ MAPPING = [
     ("recon.vuln.", "A.8.8 Gestion des vulnérabilités techniques", "A06 Vulnerable and Outdated Components"),
     ("recon.typosquat", "A.5.7 Renseignement sur les menaces", "—"),
 ]
-ISO_EN = {"Utilisation de la cryptographie": "Use of cryptography", "Exigences de sécurité des applications": "Application security requirements",
-          "Prévention de la fuite de données": "Data leakage prevention", "Gestion des configurations": "Configuration management",
-          "Signalement des événements de sécurité": "Information security event reporting",
-          "Transfert des informations": "Information transfer", "Sécurité des services réseau": "Security of network services",
-          "Sécurité des réseaux": "Networks security", "Gestion des vulnérabilités techniques": "Management of technical vulnerabilities",
-          "Renseignement sur les menaces": "Threat intelligence"}
+ISO_EN = {
+    "Utilisation de la cryptographie": "Use of cryptography",
+    "Exigences de sécurité des applications": "Application security requirements",
+    "Prévention de la fuite de données": "Data leakage prevention",
+    "Gestion des configurations": "Configuration management",
+    "Signalement des événements de sécurité": "Information security event reporting",
+    "Transfert des informations": "Information transfer",
+    "Sécurité des services réseau": "Security of network services",
+    "Sécurité des réseaux": "Networks security",
+    "Gestion des vulnérabilités techniques": "Management of technical vulnerabilities",
+    "Renseignement sur les menaces": "Threat intelligence",
+}
 
 TXT = {
-    "fr": {"title": "Évaluation de la surface d'attaque", "prepared": "Rapport établi le", "scope": "Périmètre", "summary": "Synthèse",
-           "site": "Site", "grade": "Note", "issues": "Problèmes", "priorities": "Priorités", "method": "Méthode et limites",
-           "method_body": ("SurfaceLens observe ce que chaque site expose publiquement : chiffrement, en-têtes de sécurité, cookies, "
-                           "enregistrements DNS et messagerie, fichiers sensibles accessibles, versions de logiciels connues pour être "
-                           "vulnérables. Les contrôles actifs (recherche de fichiers exposés, CORS, méthodes HTTP, ports ouverts) ne sont "
-                           "lancés que sur les domaines pour lesquels une autorisation écrite a été déclarée. Ce rapport n'est pas un test "
-                           "d'intrusion : il ne tente aucune exploitation et ne voit pas ce qui se trouve derrière une authentification."),
-           "detail": "Résultats détaillés", "evidence": "Constat", "fix": "Correction", "iso": "ISO 27001", "owasp": "OWASP",
-           "plan": "Plan d'action", "now": "Immédiatement", "d30": "Sous 30 jours", "d90": "Sous 90 jours",
-           "none": "Aucun problème relevé.", "recon": "Audit du domaine", "hosts": "Hôtes", "ports": "Ports ouverts",
-           "vulns": "Vulnérabilités connues", "mail": "Messagerie", "look": "Domaines imitateurs", "mapping": "Correspondance des contrôles",
-           "mapping_note": "Correspondance indicative, à valider dans le cadre de votre propre analyse de risques.",
-           "confidential": "Document confidentiel, destiné au seul client.", "overall": "Note la plus basse du périmètre",
-           "scores": "Notes calculées sur 100 : chaque problème retire des points selon sa gravité.", "page": "Page",
-           "worst": {"A": "Exposition maîtrisée : rien d'urgent.", "B": "Bon niveau, quelques améliorations simples.",
-                     "C": "Plusieurs faiblesses à corriger dans le mois.", "D": "Faiblesses importantes, à traiter rapidement.",
-                     "E": "Exposition sérieuse : correction prioritaire.", "F": "Problème critique : à corriger immédiatement."}},
-    "en": {"title": "Attack-surface assessment", "prepared": "Report prepared on", "scope": "Scope", "summary": "Summary",
-           "site": "Site", "grade": "Grade", "issues": "Issues", "priorities": "Priorities", "method": "Method and limits",
-           "method_body": ("SurfaceLens looks at what each site exposes publicly: encryption, security headers, cookies, DNS and email "
-                           "records, reachable sensitive files, software versions known to be vulnerable. Active checks (exposed files, "
-                           "CORS, HTTP methods, open ports) only run on domains for which written permission was declared. This report "
-                           "is not a penetration test: it attempts no exploitation and does not see what sits behind a login."),
-           "detail": "Detailed results", "evidence": "Evidence", "fix": "Fix", "iso": "ISO 27001", "owasp": "OWASP",
-           "plan": "Action plan", "now": "Now", "d30": "Within 30 days", "d90": "Within 90 days",
-           "none": "No issue found.", "recon": "Domain audit", "hosts": "Hosts", "ports": "Open ports",
-           "vulns": "Known vulnerabilities", "mail": "Email", "look": "Lookalike domains", "mapping": "Control mapping",
-           "mapping_note": "Indicative mapping, to be confirmed in your own risk assessment.",
-           "confidential": "Confidential, for the client only.", "overall": "Lowest grade in scope",
-           "scores": "Scores out of 100: each issue removes points according to its severity.", "page": "Page",
-           "worst": {"A": "Exposure under control: nothing urgent.", "B": "Good level, a few simple improvements.",
-                     "C": "Several weaknesses to fix within the month.", "D": "Significant weaknesses, to address soon.",
-                     "E": "Serious exposure: fix as a priority.", "F": "Critical problem: fix immediately."}},
+    "fr": {
+        "title": "Évaluation de la surface d'attaque",
+        "prepared": "Rapport établi le",
+        "scope": "Périmètre",
+        "summary": "Synthèse",
+        "site": "Site",
+        "grade": "Note",
+        "issues": "Problèmes",
+        "priorities": "Priorités",
+        "method": "Méthode et limites",
+        "method_body": (
+            "SurfaceLens observe ce que chaque site expose publiquement : chiffrement, en-têtes de sécurité, cookies, "
+            "enregistrements DNS et messagerie, fichiers sensibles accessibles, versions de logiciels connues pour être "
+            "vulnérables. Les contrôles actifs (recherche de fichiers exposés, CORS, méthodes HTTP, ports ouverts) ne sont "
+            "lancés que sur les domaines pour lesquels une autorisation écrite a été déclarée. Ce rapport n'est pas un test "
+            "d'intrusion : il ne tente aucune exploitation et ne voit pas ce qui se trouve derrière une authentification."
+        ),
+        "detail": "Résultats détaillés",
+        "evidence": "Constat",
+        "fix": "Correction",
+        "iso": "ISO 27001",
+        "owasp": "OWASP",
+        "plan": "Plan d'action",
+        "now": "Immédiatement",
+        "d30": "Sous 30 jours",
+        "d90": "Sous 90 jours",
+        "none": "Aucun problème relevé.",
+        "recon": "Audit du domaine",
+        "hosts": "Hôtes",
+        "ports": "Ports ouverts",
+        "vulns": "Vulnérabilités connues",
+        "mail": "Messagerie",
+        "look": "Domaines imitateurs",
+        "mapping": "Correspondance des contrôles",
+        "mapping_note": "Correspondance indicative, à valider dans le cadre de votre propre analyse de risques.",
+        "confidential": "Document confidentiel, destiné au seul client.",
+        "overall": "Note la plus basse du périmètre",
+        "scores": "Notes calculées sur 100 : chaque problème retire des points selon sa gravité.",
+        "page": "Page",
+        "worst": {
+            "A": "Exposition maîtrisée : rien d'urgent.",
+            "B": "Bon niveau, quelques améliorations simples.",
+            "C": "Plusieurs faiblesses à corriger dans le mois.",
+            "D": "Faiblesses importantes, à traiter rapidement.",
+            "E": "Exposition sérieuse : correction prioritaire.",
+            "F": "Problème critique : à corriger immédiatement.",
+        },
+    },
+    "en": {
+        "title": "Attack-surface assessment",
+        "prepared": "Report prepared on",
+        "scope": "Scope",
+        "summary": "Summary",
+        "site": "Site",
+        "grade": "Grade",
+        "issues": "Issues",
+        "priorities": "Priorities",
+        "method": "Method and limits",
+        "method_body": (
+            "SurfaceLens looks at what each site exposes publicly: encryption, security headers, cookies, DNS and email "
+            "records, reachable sensitive files, software versions known to be vulnerable. Active checks (exposed files, "
+            "CORS, HTTP methods, open ports) only run on domains for which written permission was declared. This report "
+            "is not a penetration test: it attempts no exploitation and does not see what sits behind a login."
+        ),
+        "detail": "Detailed results",
+        "evidence": "Evidence",
+        "fix": "Fix",
+        "iso": "ISO 27001",
+        "owasp": "OWASP",
+        "plan": "Action plan",
+        "now": "Now",
+        "d30": "Within 30 days",
+        "d90": "Within 90 days",
+        "none": "No issue found.",
+        "recon": "Domain audit",
+        "hosts": "Hosts",
+        "ports": "Open ports",
+        "vulns": "Known vulnerabilities",
+        "mail": "Email",
+        "look": "Lookalike domains",
+        "mapping": "Control mapping",
+        "mapping_note": "Indicative mapping, to be confirmed in your own risk assessment.",
+        "confidential": "Confidential, for the client only.",
+        "overall": "Lowest grade in scope",
+        "scores": "Scores out of 100: each issue removes points according to its severity.",
+        "page": "Page",
+        "worst": {
+            "A": "Exposure under control: nothing urgent.",
+            "B": "Good level, a few simple improvements.",
+            "C": "Several weaknesses to fix within the month.",
+            "D": "Significant weaknesses, to address soon.",
+            "E": "Serious exposure: fix as a priority.",
+            "F": "Critical problem: fix immediately.",
+        },
+    },
 }
 
 STYLE = """
@@ -134,13 +204,21 @@ def translate(f: dict, lang: str, fr: dict) -> tuple[str, str, str]:
     m = re.match(r"^(.+) \(port (\d+)\) is reachable (from the Internet|on the network) on (.+)$", title)
     if fid.startswith("recon.port.") and m:
         where = "sur le réseau" if m[3] == "on the network" else "depuis Internet"
-        return (f"{m[1]} (port {m[2]}) accessible {where} sur {m[4]}", desc,
-                "Fermez le port au pare-feu, ou réservez-le à un VPN ou à une liste d'adresses autorisées.")
+        return (
+            f"{m[1]} (port {m[2]}) accessible {where} sur {m[4]}",
+            desc,
+            "Fermez le port au pare-feu, ou réservez-le à un VPN ou à une liste d'adresses autorisées.",
+        )
     m = re.match(r"^(.+) (\S+) has (\d+) known vulnerabilit(?:y|ies) on (.+)$", title)
     if fid.startswith("recon.vuln.") and m:
         n, up = int(m[3]), re.search(r"to (\S+) or later", fix)
-        return (f"{m[1]} {m[2]} : {n} vulnérabilité{'s' if n > 1 else ''} connue{'s' if n > 1 else ''} sur {m[4]}", desc,
-                f"Mettre {m[1]} à jour vers la version {up[1]} ou plus récente." if up else f"Passer {m[1]} à une version maintenue.")
+        return (
+            f"{m[1]} {m[2]} : {n} vulnérabilité{'s' if n > 1 else ''} connue{'s' if n > 1 else ''} sur {m[4]}",
+            desc,
+            f"Mettre {m[1]} à jour vers la version {up[1]} ou plus récente."
+            if up
+            else f"Passer {m[1]} à une version maintenue.",
+        )
     if fid in fr:
         t, d, x = fr[fid]
         q, num = re.search(r"'([^']+)'", title), re.search(r"(TLS\s?v?[\d.]+|\d[\d ]*)", title)
@@ -169,7 +247,9 @@ def render_client(scans: list[dict], recons: list[dict], lang: str = "fr", clien
     date = datetime.now().strftime("%d/%m/%Y") if lang == "fr" else datetime.now().strftime("%Y-%m-%d")
     grades = [s["grade"] for s in scans]
     worst = max(grades) if grades else ""
-    sites = [_host(s["target"]) for s in scans] + [r["domain"] for r in recons if r["domain"] not in {_host(s["target"]) for s in scans}]
+    sites = [_host(s["target"]) for s in scans] + [
+        r["domain"] for r in recons if r["domain"] not in {_host(s["target"]) for s in scans}
+    ]
 
     all_f = [(f, _host(s["target"])) for s in scans for f in s.get("findings", [])]
     all_f += [(f, r["domain"]) for r in recons for f in r.get("findings", [])]
@@ -178,54 +258,97 @@ def render_client(scans: list[dict], recons: list[dict], lang: str = "fr", clien
     def finding(f: dict, where: str = "") -> str:
         t, d, x = translate(f, lang, fr)
         iso, ow = mapping(f["id"], lang)
-        c = {"critical": "#c62845", "high": "#d4572a", "medium": "#b7791f", "low": "#3b6fc4"}.get(f["severity"], "#6b7a90")
-        return (f'<div class="finding" style="--c:{c}"><h4><span class="sev s-{f["severity"]}">{S[f["severity"]]}</span>{e(t)}</h4>'
-                + (f"<p>{e(d)}</p>" if d else "")
-                + (f'<p><span class="k">{L["evidence"]} :</span> <code>{e(f["evidence"][:300])}</code></p>' if f.get("evidence") else "")
-                + (f'<p><span class="k">{L["fix"]} :</span> {e(x)}</p>' if x else "")
-                + f'<div class="tags"><b>{L["iso"]}</b> {e(iso)} · <b>{L["owasp"]}</b> {e(ow)}'
-                + (f" · {e(where)}" if where else "") + "</div></div>")
+        c = {"critical": "#c62845", "high": "#d4572a", "medium": "#b7791f", "low": "#3b6fc4"}.get(
+            f["severity"], "#6b7a90"
+        )
+        return (
+            f'<div class="finding" style="--c:{c}"><h4><span class="sev s-{f["severity"]}">{S[f["severity"]]}</span>{e(t)}</h4>'
+            + (f"<p>{e(d)}</p>" if d else "")
+            + (
+                f'<p><span class="k">{L["evidence"]} :</span> <code>{e(f["evidence"][:300])}</code></p>'
+                if f.get("evidence")
+                else ""
+            )
+            + (f'<p><span class="k">{L["fix"]} :</span> {e(x)}</p>' if x else "")
+            + f'<div class="tags"><b>{L["iso"]}</b> {e(iso)} · <b>{L["owasp"]}</b> {e(ow)}'
+            + (f" · {e(where)}" if where else "")
+            + "</div></div>"
+        )
 
-    out = [f'<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8"><title>{e(title or L["title"])}</title>'
-           f"<style>{STYLE}</style></head><body>"]
+    out = [
+        f'<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8"><title>{e(title or L["title"])}</title>'
+        f"<style>{STYLE}</style></head><body>"
+    ]
     # cover
-    out.append(f'<div class="cover"><div><div class="brand"><i></i>SurfaceLens</div></div><div>'
-               f'<h1>{e(title or L["title"])}</h1><p class="client">{e(client)}</p>'
-               f'<p class="date">{L["prepared"]} {date}</p>'
-               + (f'<div class="grade-big"><span class="g big g-{worst}">{worst}</span><div><b>{L["overall"]}</b>'
-                  f'<p style="margin:1mm 0 0">{e(L["worst"][worst])}</p></div></div>' if worst else "")
-               + f'<p style="margin-top:10mm"><b>{L["scope"]}</b></p><ul>' + "".join(f'<li class="mono">{e(s)}</li>' for s in sites)
-               + f'</ul></div><div class="conf">{L["confidential"]} SurfaceLens {__version__}</div></div>')
+    out.append(
+        f'<div class="cover"><div><div class="brand"><i></i>SurfaceLens</div></div><div>'
+        f'<h1>{e(title or L["title"])}</h1><p class="client">{e(client)}</p>'
+        f'<p class="date">{L["prepared"]} {date}</p>'
+        + (
+            f'<div class="grade-big"><span class="g big g-{worst}">{worst}</span><div><b>{L["overall"]}</b>'
+            f'<p style="margin:1mm 0 0">{e(L["worst"][worst])}</p></div></div>'
+            if worst
+            else ""
+        )
+        + f'<p style="margin-top:10mm"><b>{L["scope"]}</b></p><ul>'
+        + "".join(f'<li class="mono">{e(s)}</li>' for s in sites)
+        + f'</ul></div><div class="conf">{L["confidential"]} SurfaceLens {__version__}</div></div>'
+    )
     # summary
-    out.append(f'<section><h2>{L["summary"]}</h2>')
+    out.append(f"<section><h2>{L['summary']}</h2>")
     if scans:
-        out.append(f'<table><thead><tr><th>{L["site"]}</th><th>{L["grade"]}</th><th>Score</th><th>{L["issues"]}</th></tr></thead><tbody>')
+        out.append(
+            f"<table><thead><tr><th>{L['site']}</th><th>{L['grade']}</th><th>Score</th><th>{L['issues']}</th></tr></thead><tbody>"
+        )
         for s in scans:
-            counts = " ".join(f'<span><span class="sev s-{k}">{S[k]}</span> {n}</span>' for k in SEV_ORDER if (n := s["counts"].get(k)))
-            out.append(f'<tr><td class="mono">{e(_host(s["target"]))}</td><td><span class="g g-{s["grade"]}">{s["grade"]}</span></td>'
-                       f'<td>{s["score"]}/100</td><td class="counts">{counts or "—"}</td></tr>')
+            counts = " ".join(
+                f'<span><span class="sev s-{k}">{S[k]}</span> {n}</span>'
+                for k in SEV_ORDER
+                if (n := s["counts"].get(k))
+            )
+            out.append(
+                f'<tr><td class="mono">{e(_host(s["target"]))}</td><td><span class="g g-{s["grade"]}">{s["grade"]}</span></td>'
+                f'<td>{s["score"]}/100</td><td class="counts">{counts or "—"}</td></tr>'
+            )
         out.append(f'</tbody></table><p class="note">{L["scores"]}</p>')
     top = [x for x in all_f if x[0]["severity"] in ("critical", "high", "medium")][:6]
     if top:
-        out.append(f'<h3>{L["priorities"]}</h3><ol>' + "".join(
-            f'<li><b>{e(translate(f, lang, fr)[0])}</b> <span class="note">({e(w)})</span></li>' for f, w in top) + "</ol>")
+        out.append(
+            f"<h3>{L['priorities']}</h3><ol>"
+            + "".join(
+                f'<li><b>{e(translate(f, lang, fr)[0])}</b> <span class="note">({e(w)})</span></li>' for f, w in top
+            )
+            + "</ol>"
+        )
     out.append(f'<h3>{L["method"]}</h3><p class="lead">{L["method_body"]}</p></section>')
     # details per site
-    for i, s in enumerate(scans):
-        out.append(f'<section class="break"><h2>{L["detail"]} · <span class="mono">{e(_host(s["target"]))}</span></h2>'
-                   f'<div class="kpis"><div class="kpi"><span class="note">{L["grade"]}</span><b><span class="g g-{s["grade"]}">{s["grade"]}</span>'
-                   f' {s["score"]}/100</b></div><div class="kpi"><span class="note">{L["issues"]}</span><b>{len(s["findings"])}</b></div></div>')
+    for s in scans:
+        out.append(
+            f'<section class="break"><h2>{L["detail"]} · <span class="mono">{e(_host(s["target"]))}</span></h2>'
+            f'<div class="kpis"><div class="kpi"><span class="note">{L["grade"]}</span><b><span class="g g-{s["grade"]}">{s["grade"]}</span>'
+            f' {s["score"]}/100</b></div><div class="kpi"><span class="note">{L["issues"]}</span><b>{len(s["findings"])}</b></div></div>'
+        )
         out.append("".join(finding(f) for f in s["findings"]) or f"<p>{L['none']}</p>")
         out.append("</section>")
     for r in recons:
         mail = r.get("mail") or {}
-        out.append(f'<section class="break"><h2>{L["recon"]} · <span class="mono">{e(r["domain"])}</span></h2><div class="kpis">'
-                   f'<div class="kpi"><span class="note">{L["hosts"]}</span><b>{len(r["hosts"])}</b></div>'
-                   f'<div class="kpi"><span class="note">{L["ports"]}</span><b>{len(r["ports"]) if r.get("port_scan") != "skipped" else "—"}</b></div>'
-                   f'<div class="kpi"><span class="note">{L["vulns"]}</span><b>{len(r.get("vulns") or [])}</b></div>'
-                   + (f'<div class="kpi"><span class="note">{L["mail"]}</span><b>{mail["score"]["passed"]}/{mail["score"]["total"]}</b></div>' if mail else "")
-                   + (f'<div class="kpi"><span class="note">{L["look"]}</span><b>{len(r.get("lookalikes") or [])}</b></div>' if "lookalikes" in r else "")
-                   + "</div>")
+        out.append(
+            f'<section class="break"><h2>{L["recon"]} · <span class="mono">{e(r["domain"])}</span></h2><div class="kpis">'
+            f'<div class="kpi"><span class="note">{L["hosts"]}</span><b>{len(r["hosts"])}</b></div>'
+            f'<div class="kpi"><span class="note">{L["ports"]}</span><b>{len(r["ports"]) if r.get("port_scan") != "skipped" else "—"}</b></div>'
+            f'<div class="kpi"><span class="note">{L["vulns"]}</span><b>{len(r.get("vulns") or [])}</b></div>'
+            + (
+                f'<div class="kpi"><span class="note">{L["mail"]}</span><b>{mail["score"]["passed"]}/{mail["score"]["total"]}</b></div>'
+                if mail
+                else ""
+            )
+            + (
+                f'<div class="kpi"><span class="note">{L["look"]}</span><b>{len(r.get("lookalikes") or [])}</b></div>'
+                if "lookalikes" in r
+                else ""
+            )
+            + "</div>"
+        )
         out.append("".join(finding(f) for f in r["findings"]) or f"<p>{L['none']}</p>")
         out.append("</section>")
     # action plan
@@ -235,17 +358,25 @@ def render_client(scans: list[dict], recons: list[dict], lang: str = "fr", clien
         items = [x for x in all_f if x[0]["severity"] in sevs]
         if not items:
             continue
-        out.append(f'<h3>{label}</h3><table><tbody>' + "".join(
-            f'<tr><td style="width:18mm"><span class="sev s-{f["severity"]}">{S[f["severity"]]}</span></td>'
-            f'<td><b>{e(translate(f, lang, fr)[0])}</b><br><span class="note">{e(translate(f, lang, fr)[2])}</span></td>'
-            f'<td class="mono" style="width:45mm">{e(w)}</td></tr>' for f, w in items) + "</tbody></table>")
+        out.append(
+            f"<h3>{label}</h3><table><tbody>"
+            + "".join(
+                f'<tr><td style="width:18mm"><span class="sev s-{f["severity"]}">{S[f["severity"]]}</span></td>'
+                f'<td><b>{e(translate(f, lang, fr)[0])}</b><br><span class="note">{e(translate(f, lang, fr)[2])}</span></td>'
+                f'<td class="mono" style="width:45mm">{e(w)}</td></tr>'
+                for f, w in items
+            )
+            + "</tbody></table>"
+        )
     out.append("</section>")
     # mapping annex
     used = sorted({mapping(f["id"], lang) for f, _ in all_f} - {("—", "—")})
     if used:
-        out.append(f'<section><h2>{L["mapping"]}</h2><table><thead><tr><th>ISO/IEC 27001:2022</th><th>OWASP Top 10 (2021)</th></tr></thead><tbody>'
-                   + "".join(f"<tr><td>{e(i)}</td><td>{e(o)}</td></tr>" for i, o in used)
-                   + f'</tbody></table><p class="note">{L["mapping_note"]}</p></section>')
+        out.append(
+            f"<section><h2>{L['mapping']}</h2><table><thead><tr><th>ISO/IEC 27001:2022</th><th>OWASP Top 10 (2021)</th></tr></thead><tbody>"
+            + "".join(f"<tr><td>{e(i)}</td><td>{e(o)}</td></tr>" for i, o in used)
+            + f'</tbody></table><p class="note">{L["mapping_note"]}</p></section>'
+        )
     out.append("</body></html>")
     return "".join(out)
 
@@ -255,8 +386,10 @@ def find_browser() -> str | None:
         p = shutil.which(exe)
         if p:
             return p
-    for c in (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-              r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"):
+    for c in (
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    ):
         if Path(c).exists():
             return c
     return None
@@ -270,9 +403,21 @@ def html_to_pdf(html: str, out: Path) -> Path:
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "report.html"
         src.write_text(html, encoding="utf-8")
-        subprocess.run([browser, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", f"--user-data-dir={tmp}/p",
-                        f"--print-to-pdf={out}", src.as_uri()], check=True, timeout=120, capture_output=True,
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # noqa: S603
+        subprocess.run(  # noqa: S603 (browser found on this machine, fixed flags)
+            [
+                browser,
+                "--headless=new",
+                "--disable-gpu",
+                "--no-pdf-header-footer",
+                f"--user-data-dir={tmp}/p",
+                f"--print-to-pdf={out}",
+                src.as_uri(),
+            ],
+            check=True,
+            timeout=120,
+            capture_output=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )  # noqa: S603
     if not out.exists():
         raise RuntimeError("the browser did not write the PDF")
     return out

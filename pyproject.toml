@@ -38,7 +38,8 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
-ignore = ["S101", "S310", "S501"]
+# E501: `ruff format` owns line length; the long lines left are user-facing strings
+ignore = ["S101", "S310", "S501", "E501"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S", "B"]

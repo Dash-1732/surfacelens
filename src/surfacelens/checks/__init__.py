@@ -7,8 +7,8 @@ page visit (probing paths, forged headers); they only run with ``--active``.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cached_property
 
