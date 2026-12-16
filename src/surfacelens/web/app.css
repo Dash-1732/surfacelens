@@ -111,7 +111,7 @@ h2 { font-size: 19px; letter-spacing: -.01em; font-weight: 680; }
 .opt strong { color: var(--ink); font-weight: 600; }
 
 /* generic panel */
-.panel { background: var(--sheet); border: 1px solid var(--line); border-radius: var(--radius); }
+.panel { position: relative; background: var(--sheet); border: 1px solid var(--line); border-radius: var(--radius); }
 .section { margin-top: 34px; }
 .section-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
 .section-head .n { font: 600 13px var(--mono); color: var(--ink-3); }
@@ -495,3 +495,12 @@ a.vid:hover { text-decoration: underline; }
 .report-status { font-size: 13px; color: var(--ink-2); max-width: 34ch; }
 .report-status:empty { display: none; }
 .linkish { border: 0; background: none; padding: 0; color: var(--cyan); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+@media (max-width: 520px) {
+  /* monitors read as stacked cards on a phone instead of a scrolling table */
+  #monitor .htable { min-width: 0; }
+  #monitor .htable thead { display: none; }
+  #monitor .htable tr, #monitor .htable td { display: block; }
+  #monitor .htable td { border-bottom: 0; padding: 6px 16px; }
+  #monitor .htable tr { border-bottom: 1px solid var(--line); padding: 8px 0; }
+  #monitor .row-actions { justify-content: flex-start; }
+}

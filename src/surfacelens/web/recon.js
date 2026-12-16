@@ -6,7 +6,7 @@
 
   Object.assign(SL.UI.fr, {
     navRecon: "Audit de domaine", reconTitle: "Audit de domaine",
-    reconLede: "Inventaire de tout ce qu'un domaine expose : sous-domaines, technologies et versions, ports ouverts. Le scan de ports n'est lancé que sur votre périmètre autorisé.",
+    reconLede: "Inventaire de ce qu'un domaine expose : sous-domaines, technologies et versions, ports ouverts. Le scan de ports n'est lancé que sur votre périmètre autorisé.",
     reconLabel: "Domaine à auditer", reconBtn: "Auditer", reconRunning: "Audit en cours",
     rSteps: { subdomains: "Sous-domaines (certificats publics)", tech: "Technologies et versions", vulns: "Vulnérabilités connues (OSV)", mail: "Sécurité des e-mails", typos: "Domaines imitateurs", ports: "Ports ouverts" },
     rHosts: "Hôtes", rLive: "actifs", rTech: "Technologies", rPorts: "Ports ouverts", rFindings: "Problèmes",
@@ -16,13 +16,14 @@
     rNoResolve: "ne répond pas", rPast: "Audits précédents", rOpen: "Ouvrir", rErrors: "Étapes incomplètes",
     rNoFindings: "Aucun problème relevé sur l'inventaire.", rHostsN: (n) => `${n} hôte${n > 1 ? "s" : ""}`,
     rDangerous: "à risque", rLiveN: (n) => `${n} actif${n > 1 ? "s" : ""}`, rFindN: (n) => `${n} problème${n > 1 ? "s" : ""}`,
+    rWorst: (k) => `le plus grave : ${{ critical: "critique", high: "élevé", medium: "moyen", low: "faible", info: "info" }[k]}`,
     rBack: "Audits précédents", reconEmpty: "Entrez un domaine, par exemple exemple.com.",
     rVerdict: { critical: "Problème critique sur le domaine : à corriger immédiatement.", high: "Exposition sérieuse : corrigez les points élevés en priorité.",
       medium: "Plusieurs faiblesses à corriger dans le mois.", low: "Bon niveau : quelques améliorations simples.", none: "Rien à signaler sur l'inventaire du domaine." },
   });
   Object.assign(SL.UI.en, {
     navRecon: "Domain audit", reconTitle: "Domain audit",
-    reconLede: "An inventory of everything a domain exposes: subdomains, technologies and versions, open ports. Port scanning only runs on your authorised scope.",
+    reconLede: "An inventory of what a domain exposes: subdomains, technologies and versions, open ports. Port scanning only runs on your authorised scope.",
     reconLabel: "Domain to audit", reconBtn: "Audit", reconRunning: "Audit running",
     rSteps: { subdomains: "Subdomains (public certificates)", tech: "Technologies and versions", vulns: "Known vulnerabilities (OSV)", mail: "Email security", typos: "Lookalike domains", ports: "Open ports" },
     rHosts: "Hosts", rLive: "live", rTech: "Technologies", rPorts: "Open ports", rFindings: "Issues",
@@ -32,6 +33,7 @@
     rNoResolve: "does not resolve", rPast: "Previous audits", rOpen: "Open", rErrors: "Incomplete steps",
     rNoFindings: "No issue found in the inventory.", rHostsN: (n) => `${n} host${n > 1 ? "s" : ""}`,
     rDangerous: "risky", rLiveN: (n) => `${n} live`, rFindN: (n) => `${n} issue${n > 1 ? "s" : ""}`,
+    rWorst: (k) => `worst: ${k}`,
     rBack: "Previous audits", reconEmpty: "Enter a domain, for example example.com.",
     rVerdict: { critical: "Critical problem on the domain: fix it now.", high: "Serious exposure: fix the high items first.",
       medium: "Several weaknesses to fix within the month.", low: "Good level: a few simple improvements.", none: "Nothing to report in the domain inventory." },
@@ -126,7 +128,7 @@
           tile(r.hosts.length, T.rHosts, T.rLiveN(live.length)),
           tile(techCount, T.rTech),
           tile(r.port_scan === "skipped" ? "—" : r.ports.length, T.rPorts, risky ? `${risky} ${T.rDangerous}` : "", risky ? "bad" : ""),
-          tile(r.findings.length, T.rFindings, worst ? T.sev[worst] : "", tone))),
+          tile(r.findings.length, T.rFindings, worst ? T.rWorst(worst) : "", tone))),
       portNote ? h("p", { class: "scope-hint no recon-note" }, portNote) : null,
       r.errors.length ? h("p", { class: "scope-hint recon-note" }, `${T.rErrors} : ${r.errors.join(" · ")}`) : null,
       SL.reconMap ? SL.reconMap(r) : null,

@@ -6,14 +6,15 @@
 ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
 **Attack-surface scanner for websites.** One command tells you what a site exposes to the
-Internet and how to fix it: TLS, security headers (with a real CSP analysis), cookies,
+Internet and how to fix it: TLS, security headers (including a CSP analysis), cookies,
 email spoofing protection (SPF/DMARC), DNSSEC/CAA, exposed `.git`/`.env`/backups, CORS
 and dangerous HTTP methods.
 
 ```text
 $ surfacelens http://127.0.0.1:8088 --active --allow-private   # bundled lab server
 
-http://127.0.0.1:8088/  score 0/100  grade F  (0.1s, 8 checks)
+http://127.0.0.1:8088/  score 0/100  grade F  (0.1s, 10 checks)
+  profile: web application
   CRITICAL Environment file (.env) exposed
            GET /.env -> 200, content matches
            fix: Remove /.env from the web root and block dot-files at the server.
@@ -32,20 +33,20 @@ http://127.0.0.1:8088/  score 0/100  grade F  (0.1s, 8 checks)
 
 ## Why
 
-Most "header checkers" stop at *present / missing*. SurfaceLens is built like an internal
+Most "header checkers" stop at *present / missing*. SurfaceLens reports like an internal
 security tool:
 
 - **Findings an engineer can act on**: stable IDs, severity, evidence, remediation, CWE and
   references for every result.
-- **No false positives by design**: exposed-file probes are confirmed by content signatures
-  and compared against a random-path canary to defeat "soft 404" servers; the CSP analyser
-  understands nonces, hashes and `strict-dynamic`.
+- **Few false positives**: exposed-file probes are confirmed by content signatures and
+  compared against a random-path canary, so "soft 404" servers that answer 200 everywhere are
+  not reported; the CSP analyser understands nonces, hashes and `strict-dynamic`.
 - **Fits a pipeline**: JSON, Markdown, HTML and **SARIF 2.1.0** (GitHub code scanning)
   output, and `--fail-on high` exit codes for CI gates.
 - **Safe by default**: passive mode behaves like a normal visit; probing needs `--active`;
   private and cloud-metadata addresses are refused unless you run your own lab.
-- **Zero runtime dependencies**: standard library only, DNS over HTTPS for DNSSEC-validated
-  lookups. Nothing to audit in the supply chain but the code itself.
+- **Zero runtime dependencies**: standard library only, with DNS over HTTPS for
+  DNSSEC-validated lookups, so the only code to audit is this repository.
 
 ## Install
 
@@ -162,8 +163,8 @@ https://example.pages.dev/  score 100/100  grade A
   n/a      No DMARC policy (managed by Cloudflare Pages, not by the site owner)
 ```
 
-A high score means the **exposed surface** is clean. It does not test application logic
-(authentication, injections in forms, business rules): that is the job of a penetration test.
+A high score means the exposed surface is clean. Application logic (authentication,
+injections in forms, business rules) is not tested; that needs a penetration test.
 
 ## Try it safely
 
@@ -171,7 +172,7 @@ The repository ships a deliberately misconfigured server for demos and tests:
 
 ```bash
 python tests/lab_server.py                                   # http://127.0.0.1:8088
-surfacelens http://127.0.0.1:8088 --active --allow-private   # grade F, 14 findings
+surfacelens http://127.0.0.1:8088 --active --allow-private   # grade F, 15 findings
 ```
 
 ## Development
@@ -186,7 +187,7 @@ The test suite covers every evaluator with unit tests and runs a full active sca
 lab server, including report rendering and HTML escaping. CI runs it on Linux and Windows,
 Python 3.10 to 3.13.
 
-Architecture in one paragraph: `target.py` parses input and enforces scope, `http.py` and
+Architecture: `target.py` parses input and enforces scope, `http.py` and
 `dns.py` are small standard-library clients, each check in `checks/` is a function registered
 with `@check(name, active=...)` that returns `Finding` objects, `scanner.py` runs them in a
 thread pool with per-check error isolation, and `report/` turns results into each format.
