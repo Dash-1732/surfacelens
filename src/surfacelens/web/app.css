@@ -395,3 +395,41 @@ a.vid:hover { text-decoration: underline; }
 @media (max-width: 520px) { .mrow { grid-template-columns: 24px 1fr; } .mval { grid-column: 2; } }
 .section > .panel:has(> .htable) { overflow-x: auto; }
 .section > .panel > .htable { min-width: 560px; }
+
+/* attack-surface map */
+.map-wrap { display: grid; grid-template-columns: 1fr 280px; min-height: 560px; overflow: hidden; }
+.map-canvas { position: relative; background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--cyan) 6%, transparent), transparent 65%); }
+.smap { width: 100%; height: 100%; min-height: 560px; display: block; cursor: grab; touch-action: none; }
+.smap.grab { cursor: grabbing; }
+.smap .rings circle { fill: none; stroke: var(--line); stroke-dasharray: 2 6; }
+.smap .edge { stroke: var(--line-2); stroke-width: 1.2; transition: stroke .15s, opacity .15s; }
+.smap .edge.dead { stroke-dasharray: 3 4; opacity: .5; }
+.smap .edge.threat { stroke: color-mix(in srgb, var(--critical) 55%, var(--line)); stroke-dasharray: 5 4; }
+.smap .node { cursor: pointer; outline: none; transition: opacity .15s; }
+.smap .node circle, .smap .node rect { fill: var(--sheet); stroke-width: 2; }
+.smap .tone-ok circle, .smap .tone-ok rect { stroke: var(--cyan); }
+.smap .tone-warn circle, .smap .tone-warn rect { stroke: var(--medium); }
+.smap .tone-risk circle, .smap .tone-risk rect { stroke: var(--critical); fill: color-mix(in srgb, var(--critical) 18%, var(--sheet)); }
+.smap .tone-dead circle, .smap .tone-dead rect { stroke: var(--na); stroke-dasharray: 2 2; }
+.smap .k-domain circle { stroke-width: 3; fill: color-mix(in srgb, var(--cyan) 14%, var(--sheet)); }
+.smap .lbl { fill: var(--ink-2); font: 12px var(--sans); pointer-events: none; }
+.smap .lbl.root { fill: var(--ink); font: 600 15px var(--mono); }
+.smap .lbl.host, .smap .lbl.group { fill: var(--ink); font-weight: 600; }
+.smap .lbl.port, .smap .lbl.mx, .smap .lbl.look { font-family: var(--mono); font-size: 11.5px; }
+.smap.dim .node:not(.lit) { opacity: .28; }
+.smap.dim .edge:not(.lit) { opacity: .15; }
+.smap .edge.lit { stroke: var(--cyan); stroke-width: 2; }
+.smap .node:focus-visible circle, .smap .node:focus-visible rect, .smap .node.sel circle, .smap .node.sel rect { stroke-width: 3.5; filter: drop-shadow(0 0 6px var(--cyan)); }
+.map-side { border-left: 1px solid var(--line); padding: 18px; display: flex; flex-direction: column; gap: 18px; background: var(--sheet); }
+.map-detail { min-height: 130px; display: grid; align-content: start; gap: 6px; }
+.map-detail ul { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
+.map-kind { font: 700 11.5px var(--sans); text-transform: uppercase; letter-spacing: .04em; }
+.map-kind.tone-ok { color: var(--cyan); } .map-kind.tone-warn { color: var(--medium); } .map-kind.tone-risk { color: var(--critical); } .map-kind.tone-dead { color: var(--na); }
+.map-name { font: 600 15px var(--mono); overflow-wrap: anywhere; }
+.map-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; font-size: 13px; color: var(--ink-2); }
+.map-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid; margin-right: 8px; vertical-align: -1px; }
+.map-legend .tone-ok { border-color: var(--cyan); } .map-legend .tone-warn { border-color: var(--medium); }
+.map-legend .tone-risk { border-color: var(--critical); background: color-mix(in srgb, var(--critical) 25%, transparent); }
+.map-legend .tone-dead { border-color: var(--na); border-style: dashed; }
+.map-hint { margin: auto 0 0; color: var(--ink-3); font-size: 12.5px; }
+@media (max-width: 860px) { .map-wrap { grid-template-columns: 1fr; } .map-side { border-left: 0; border-top: 1px solid var(--line); } .smap { min-height: 380px; } }

@@ -117,6 +117,7 @@
           tile(r.findings.length, T.rFindings, "", r.findings.length ? "warn" : "ok"))),
       portNote ? h("p", { class: "scope-hint no recon-note" }, portNote) : null,
       r.errors.length ? h("p", { class: "scope-hint recon-note" }, `${T.rErrors} : ${r.errors.join(" · ")}`) : null,
+      SL.reconMap ? SL.reconMap(r) : null,
       findingsBlock(r.findings),
       ...SL.reconSections.map((fn) => fn(r)).filter(Boolean),
       h("div", { class: "section" },
