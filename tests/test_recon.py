@@ -81,5 +81,53 @@ class VulnTests(unittest.TestCase):
         self.assertIn("PHP 7.2.1 has 1 known vulnerability on c.a.io", f)
 
 
+class FakeDns:
+    """Minimal DoH stand-in: {(name, type): records}; unknown names are NXDOMAIN."""
+
+    def __init__(self, zone):
+        self.zone = zone
+
+    def query(self, name, rtype):
+        from surfacelens.dns import DnsAnswer
+        recs = self.zone.get((name, rtype))
+        known = any(n == name for n, _ in self.zone)
+        return DnsAnswer(recs or [], False, 0 if known else 3)
+
+
+class MailTests(unittest.TestCase):
+    def test_audit_flags_lookups_reports_and_mta_sts(self):
+        from surfacelens.recon.mail import audit_mail
+        incs = " ".join(f"include:s{i}.io" for i in range(11))
+        zone = {("a.io", "MX"): ["10 mx.a.io."], ("a.io", "TXT"): [f"v=spf1 {incs} -all"],
+                ("_dmarc.a.io", "TXT"): ["v=DMARC1; p=reject; pct=50"],
+                ("google._domainkey.a.io", "TXT"): ["v=DKIM1; k=rsa; p=MIIB"]}
+        zone.update({(f"s{i}.io", "TXT"): ["v=spf1 ip4:1.2.3.4 -all"] for i in range(11)})
+        report, findings = audit_mail("a.io", FakeDns(zone))
+        ids = {f.id for f in findings}
+        self.assertEqual(report["spf"]["lookups"], 11)
+        self.assertEqual(report["dkim"], ["google"])
+        self.assertTrue({"mail.spf.too_many_lookups", "mail.dmarc.no_reports", "mail.dmarc.partial",
+                         "mail.mta_sts.missing"} <= ids)
+        self.assertNotIn("mail.dkim.not_found", ids)
+        self.assertEqual(report["score"], {"passed": 3, "total": 5})
+
+
+class TyposquatTests(unittest.TestCase):
+    def test_permutations_and_registered_lookalikes(self):
+        from surfacelens.recon.typosquat import find_lookalikes, lookalike_findings, permutations, split_domain
+        self.assertEqual(split_domain("shop.example.co.ma"), ("example", "co.ma"))
+        p = permutations("example.com")
+        for cand in ("exmple.com", "exaple.com", "examlpe.com", "examp1e.com", "example.net", "example-login.com"):
+            self.assertIn(cand, p)
+        self.assertNotIn("example.com", p)
+        zone = {("exmple.com", "A"): ["1.2.3.4"], ("exmple.com", "MX"): ["10 mx.exmple.com."],
+                ("example.net", "A"): ["5.6.7.8"]}
+        found = find_lookalikes("example.com", FakeDns(zone))
+        self.assertEqual(sorted(x.domain for x in found), ["example.net", "exmple.com"])
+        f = lookalike_findings("example.com", found)[0]
+        self.assertEqual(f.severity.name, "MEDIUM")
+        self.assertTrue(f.evidence.startswith("exmple.com"))
+
+
 if __name__ == "__main__":
     unittest.main()

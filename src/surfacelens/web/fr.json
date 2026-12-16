@@ -1,61 +1,296 @@
 {
-  "tls.not_used": ["Le site est servi en HTTP, sans chiffrement", "Le trafic, les cookies et les mots de passe circulent en clair.", "Servir le site en HTTPS et rediriger HTTP vers HTTPS."],
-  "tls.cert.expired": ["Le certificat TLS a expiré", "Les navigateurs bloquent le site avec une alerte de sécurité.", "Renouveler le certificat et automatiser le renouvellement (ACME, Let's Encrypt)."],
-  "tls.cert.invalid": ["Le certificat TLS n'est pas reconnu", "La validation du certificat échoue : nom incorrect, autorité inconnue ou chaîne incomplète.", "Installer un certificat d'une autorité publique, au bon nom de domaine, avec la chaîne complète."],
-  "tls.cert.expiring": ["Le certificat TLS expire dans {n} jours", "Une validité aussi courte signale souvent un renouvellement automatique en panne.", "Vérifier la tâche de renouvellement et ses alertes."],
-  "tls.protocol.negotiated_legacy": ["Le serveur négocie {n}", "Un client moderne a été rétrogradé vers un protocole obsolète.", "Désactiver TLS 1.0 et 1.1 ; n'offrir que TLS 1.2 et 1.3."],
-  "tls.protocol.tls1_0": ["TLS 1.0 est encore accepté", "TLS 1.0 est obsolète (RFC 8996) et affaiblit chaque connexion.", "Désactiver TLS 1.0 et 1.1 sur le serveur ou l'équilibreur de charge."],
-  "tls.protocol.tls1_1": ["TLS 1.1 est encore accepté", "TLS 1.1 est obsolète (RFC 8996) et affaiblit chaque connexion.", "Désactiver TLS 1.0 et 1.1 sur le serveur ou l'équilibreur de charge."],
-  "tls.protocol.no_tls13": ["TLS 1.3 n'est pas pris en charge", "TLS 1.3 supprime les chiffrements anciens et accélère la connexion.", "Activer TLS 1.3 en plus de TLS 1.2."],
-  "headers.hsts.missing": ["L'en-tête HSTS est absent", "Sans HSTS, la première visite peut être rétrogradée en HTTP et interceptée.", "Envoyer Strict-Transport-Security: max-age=31536000; includeSubDomains"],
-  "headers.hsts.short": ["La durée HSTS est trop courte ({n} s)", "Une durée courte laisse une large fenêtre aux attaques par rétrogradation.", "Utiliser max-age d'au moins 15552000 (180 jours), idéalement 31536000."],
-  "headers.csp.missing": ["Aucune politique de sécurité du contenu (CSP)", "La CSP est la principale protection du navigateur contre les injections de script (XSS).", "Commencer par default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'."],
-  "headers.csp.no_script_policy": ["La CSP ne limite pas les scripts", "Ni script-src ni default-src n'est défini : la politique ne protège pas contre les XSS.", "Ajouter default-src 'self' (ou un script-src strict avec nonces)."],
-  "headers.csp.unsafe_inline": ["La CSP autorise les scripts intégrés ('unsafe-inline')", "Autoriser les scripts intégrés annule l'essentiel de la protection contre les XSS.", "Déplacer les scripts dans des fichiers, ou utiliser des nonces ou empreintes avec 'strict-dynamic'."],
-  "headers.csp.unsafe_eval": ["La CSP autorise eval ('unsafe-eval')", "eval() transforme une chaîne injectée en code exécutable.", "Retirer 'unsafe-eval'."],
-  "headers.csp.wildcard_source": ["La CSP autorise des scripts venant de {n}", "Une source générique permet à n'importe quel hôte de servir des scripts à la page.", "Lister les origines exactes ou utiliser des nonces."],
-  "headers.csp.object_src": ["La CSP ne définit pas object-src", "Les plugins (<object>, <embed>) peuvent contourner les restrictions de scripts.", "Ajouter object-src 'none'."],
-  "headers.csp.base_uri": ["La CSP ne définit pas base-uri", "Une balise <base> injectée peut détourner les scripts aux adresses relatives.", "Ajouter base-uri 'none' ou 'self'."],
-  "headers.clickjacking": ["La page peut être intégrée par n'importe quel site (clickjacking)", "Ni frame-ancestors ni X-Frame-Options ne limite l'intégration de la page.", "Ajouter frame-ancestors 'none' à la CSP (ou X-Frame-Options: DENY)."],
-  "headers.nosniff.missing": ["L'en-tête X-Content-Type-Options: nosniff est absent", "Le navigateur peut deviner le type d'un fichier et exécuter un contenu envoyé comme script.", "Envoyer X-Content-Type-Options: nosniff."],
-  "headers.referrer.missing": ["L'en-tête Referrer-Policy est absent", "Les adresses complètes, avec leurs jetons éventuels, peuvent fuiter vers des tiers.", "Envoyer Referrer-Policy: strict-origin-when-cross-origin (ou no-referrer)."],
-  "headers.permissions.missing": ["L'en-tête Permissions-Policy est absent", "Les fonctions sensibles du navigateur (caméra, localisation…) ne sont pas désactivées explicitement.", "Envoyer Permissions-Policy: camera=(), microphone=(), geolocation=()"],
-  "cookies.no_secure": ["Le cookie « {n} » n'a pas l'attribut Secure", "Le cookie peut partir en HTTP non chiffré et être intercepté.", "Ajouter l'attribut Secure."],
-  "cookies.no_httponly": ["Le cookie « {n} » n'a pas l'attribut HttpOnly", "Un script peut lire le cookie : une faille XSS suffit à voler la session.", "Ajouter l'attribut HttpOnly."],
-  "cookies.no_samesite": ["Le cookie « {n} » n'a pas d'attribut SameSite", "Les navigateurs appliquent Lax par défaut, mais l'indiquer explicitement est plus sûr.", "Ajouter SameSite=Lax (ou Strict pour un cookie de session)."],
-  "cookies.samesite_none_insecure": ["Le cookie « {n} » utilise SameSite=None sans Secure", "Les navigateurs refusent cette combinaison.", "Ajouter Secure ou retirer SameSite=None."],
-  "cookies.bad_host_prefix": ["Le cookie « {n} » ne respecte pas le préfixe __Host-", "Un cookie __Host- doit être Secure, avec Path=/ et sans Domain.", "Corriger ses attributs."],
-  "transport.no_https_redirect": ["HTTP ne redirige pas vers HTTPS", "Un visiteur qui tape le domaine sans https reste sur une connexion non chiffrée.", "Rediriger toute requête HTTP vers HTTPS avec un code 301, puis activer HSTS."],
-  "transport.redirect_temporary": ["HTTP redirige vers HTTPS avec un code temporaire {n}", "Une redirection permanente (301 ou 308) est mémorisée par le navigateur.", "Utiliser 301 ou 308 pour la redirection HTTP vers HTTPS."],
-  "disclosure.version_headers": ["Le logiciel du serveur et sa version sont affichés", "Une version exacte permet de chercher en quelques secondes les failles connues (CVE).", "Retirer ou rendre génériques ces en-têtes sur le serveur ou le proxy."],
-  "dns.spf.missing": ["Aucun enregistrement SPF", "N'importe qui peut envoyer des e-mails au nom de ce domaine.", "Publier un enregistrement v=spf1 avec vos expéditeurs, terminé par -all. Un domaine qui n'envoie pas d'e-mails publie 'v=spf1 -all'."],
-  "dns.spf.multiple": ["Plusieurs enregistrements SPF", "Plusieurs SPF sont une erreur permanente (RFC 7208) : SPF est ignoré.", "Les fusionner en un seul enregistrement v=spf1."],
-  "dns.spf.pass_all": ["SPF autorise tout Internet (+all)", "'+all' rend tout expéditeur légitime : c'est pire que pas de SPF.", "Terminer l'enregistrement par -all."],
-  "dns.spf.weak_all": ["SPF ne se termine pas par -all ou ~all", "Sans règle d'échec, les expéditeurs inconnus sont traités comme neutres.", "Terminer l'enregistrement par -all."],
-  "dns.dmarc.missing": ["Aucune politique DMARC", "Les messageries ne savent pas qu'elles doivent rejeter les e-mails usurpés, et vous ne recevez aucun rapport.", "Publier _dmarc TXT 'v=DMARC1; p=quarantine; rua=mailto:…', puis passer à p=reject."],
-  "dns.dmarc.monitor_only": ["La politique DMARC est p=none (surveillance seule)", "Les e-mails usurpés sont toujours distribués ; la politique ne produit que des rapports.", "Quand les rapports sont propres, passer à p=quarantine puis p=reject."],
-  "dns.dnssec.unsigned": ["DNSSEC n'est pas activé", "Les réponses DNS de ce domaine ne peuvent pas être vérifiées cryptographiquement.", "Signer la zone chez l'hébergeur DNS et publier l'enregistrement DS chez le registraire."],
-  "dns.caa.missing": ["Aucun enregistrement CAA", "N'importe quelle autorité de certification peut émettre un certificat pour ce domaine.", "Publier des enregistrements CAA nommant votre autorité, par exemple 0 issue \"letsencrypt.org\"."],
-  "securitytxt.missing": ["Aucun fichier security.txt", "Un chercheur qui trouve une faille n'a aucun moyen publié de la signaler.", "Publier /.well-known/security.txt avec les champs Contact et Expires (RFC 9116)."],
-  "securitytxt.no_expires": ["security.txt n'a pas de champ Expires", "Le champ Expires est obligatoire (RFC 9116).", "Ajouter une date Expires à moins d'un an."],
-  "securitytxt.expired": ["security.txt a expiré", "Un fichier expiré laisse penser que le contact n'est plus valable.", "Mettre à jour la date Expires et vérifier le contact."],
-  "exposure.git.HEAD": ["Le dépôt Git est exposé", "Tout le code source et son historique (souvent avec des secrets) peuvent être téléchargés.", "Retirer /.git du dossier public et bloquer les fichiers cachés sur le serveur."],
-  "exposure.env": ["Le fichier d'environnement (.env) est exposé", "Mots de passe de base de données, clés d'API et secrets sont lisibles par tous.", "Retirer /.env du dossier public et bloquer les fichiers cachés sur le serveur."],
-  "exposure.DS_Store": ["Un fichier .DS_Store est exposé", "Il révèle les noms des fichiers et dossiers du répertoire.", "Retirer /.DS_Store du dossier public."],
-  "exposure.server-status": ["La page server-status d'Apache est publique", "Elle montre les requêtes en cours, les adresses IP des clients et des adresses internes.", "Restreindre /server-status au réseau interne."],
-  "exposure.phpinfo.php": ["Une page phpinfo() est exposée", "Elle révèle la configuration, les chemins, les modules et les variables d'environnement.", "Supprimer /phpinfo.php."],
-  "exposure.backup.zip": ["Une archive de sauvegarde est téléchargeable", "Les sauvegardes contiennent souvent le code, la configuration et des copies de base de données.", "Retirer /backup.zip du dossier public."],
-  "exposure.svn.entries": ["Les métadonnées Subversion sont exposées", "Le code source et son historique peuvent être reconstitués.", "Retirer /.svn du dossier public."],
-  "cors.reflects_origin": ["CORS fait confiance à n'importe quelle origine", "N'importe quel site peut lire les réponses de cette origine, avec la session du visiteur si les identifiants sont autorisés.", "Autoriser uniquement une liste d'origines exactes ; ne jamais renvoyer l'en-tête Origin tel quel."],
-  "cors.reflects_null": ["CORS fait confiance à l'origine « null »", "Des pages en bac à sable ou locales peuvent lire les réponses de cette origine.", "Ne jamais accepter l'origine 'null'."],
-  "methods.trace": ["La méthode TRACE est activée", "TRACE renvoie les en-têtes de la requête, ce qui peut exposer des cookies ou des jetons.", "Désactiver TRACE sur le serveur (par exemple TraceEnable off)."],
-  "_m.tls.cert_days": "Validité restante du certificat",
-  "_m.tls.protocol_version": "Version TLS négociée",
-  "_m.headers.hsts_age": "Durée HSTS",
-  "_m.headers.coverage": "En-têtes de sécurité présents",
-  "_m.headers.csp_issues": "Faiblesses de la CSP",
-  "_m.cookies.weak": "Cookies mal protégés",
-  "_m.dns.spf": "Politique SPF par défaut",
-  "_m.dns.dmarc": "Politique DMARC",
-  "_m.exposure.files": "Fichiers sensibles exposés"
+ "tls.not_used": [
+  "Le site est servi en HTTP, sans chiffrement",
+  "Le trafic, les cookies et les mots de passe circulent en clair.",
+  "Servir le site en HTTPS et rediriger HTTP vers HTTPS."
+ ],
+ "tls.cert.expired": [
+  "Le certificat TLS a expiré",
+  "Les navigateurs bloquent le site avec une alerte de sécurité.",
+  "Renouveler le certificat et automatiser le renouvellement (ACME, Let's Encrypt)."
+ ],
+ "tls.cert.invalid": [
+  "Le certificat TLS n'est pas reconnu",
+  "La validation du certificat échoue : nom incorrect, autorité inconnue ou chaîne incomplète.",
+  "Installer un certificat d'une autorité publique, au bon nom de domaine, avec la chaîne complète."
+ ],
+ "tls.cert.expiring": [
+  "Le certificat TLS expire dans {n} jours",
+  "Une validité aussi courte signale souvent un renouvellement automatique en panne.",
+  "Vérifier la tâche de renouvellement et ses alertes."
+ ],
+ "tls.protocol.negotiated_legacy": [
+  "Le serveur négocie {n}",
+  "Un client moderne a été rétrogradé vers un protocole obsolète.",
+  "Désactiver TLS 1.0 et 1.1 ; n'offrir que TLS 1.2 et 1.3."
+ ],
+ "tls.protocol.tls1_0": [
+  "TLS 1.0 est encore accepté",
+  "TLS 1.0 est obsolète (RFC 8996) et affaiblit chaque connexion.",
+  "Désactiver TLS 1.0 et 1.1 sur le serveur ou l'équilibreur de charge."
+ ],
+ "tls.protocol.tls1_1": [
+  "TLS 1.1 est encore accepté",
+  "TLS 1.1 est obsolète (RFC 8996) et affaiblit chaque connexion.",
+  "Désactiver TLS 1.0 et 1.1 sur le serveur ou l'équilibreur de charge."
+ ],
+ "tls.protocol.no_tls13": [
+  "TLS 1.3 n'est pas pris en charge",
+  "TLS 1.3 supprime les chiffrements anciens et accélère la connexion.",
+  "Activer TLS 1.3 en plus de TLS 1.2."
+ ],
+ "headers.hsts.missing": [
+  "L'en-tête HSTS est absent",
+  "Sans HSTS, la première visite peut être rétrogradée en HTTP et interceptée.",
+  "Envoyer Strict-Transport-Security: max-age=31536000; includeSubDomains"
+ ],
+ "headers.hsts.short": [
+  "La durée HSTS est trop courte ({n} s)",
+  "Une durée courte laisse une large fenêtre aux attaques par rétrogradation.",
+  "Utiliser max-age d'au moins 15552000 (180 jours), idéalement 31536000."
+ ],
+ "headers.csp.missing": [
+  "Aucune politique de sécurité du contenu (CSP)",
+  "La CSP est la principale protection du navigateur contre les injections de script (XSS).",
+  "Commencer par default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'."
+ ],
+ "headers.csp.no_script_policy": [
+  "La CSP ne limite pas les scripts",
+  "Ni script-src ni default-src n'est défini : la politique ne protège pas contre les XSS.",
+  "Ajouter default-src 'self' (ou un script-src strict avec nonces)."
+ ],
+ "headers.csp.unsafe_inline": [
+  "La CSP autorise les scripts intégrés ('unsafe-inline')",
+  "Autoriser les scripts intégrés annule l'essentiel de la protection contre les XSS.",
+  "Déplacer les scripts dans des fichiers, ou utiliser des nonces ou empreintes avec 'strict-dynamic'."
+ ],
+ "headers.csp.unsafe_eval": [
+  "La CSP autorise eval ('unsafe-eval')",
+  "eval() transforme une chaîne injectée en code exécutable.",
+  "Retirer 'unsafe-eval'."
+ ],
+ "headers.csp.wildcard_source": [
+  "La CSP autorise des scripts venant de {n}",
+  "Une source générique permet à n'importe quel hôte de servir des scripts à la page.",
+  "Lister les origines exactes ou utiliser des nonces."
+ ],
+ "headers.csp.object_src": [
+  "La CSP ne définit pas object-src",
+  "Les plugins (<object>, <embed>) peuvent contourner les restrictions de scripts.",
+  "Ajouter object-src 'none'."
+ ],
+ "headers.csp.base_uri": [
+  "La CSP ne définit pas base-uri",
+  "Une balise <base> injectée peut détourner les scripts aux adresses relatives.",
+  "Ajouter base-uri 'none' ou 'self'."
+ ],
+ "headers.clickjacking": [
+  "La page peut être intégrée par n'importe quel site (clickjacking)",
+  "Ni frame-ancestors ni X-Frame-Options ne limite l'intégration de la page.",
+  "Ajouter frame-ancestors 'none' à la CSP (ou X-Frame-Options: DENY)."
+ ],
+ "headers.nosniff.missing": [
+  "L'en-tête X-Content-Type-Options: nosniff est absent",
+  "Le navigateur peut deviner le type d'un fichier et exécuter un contenu envoyé comme script.",
+  "Envoyer X-Content-Type-Options: nosniff."
+ ],
+ "headers.referrer.missing": [
+  "L'en-tête Referrer-Policy est absent",
+  "Les adresses complètes, avec leurs jetons éventuels, peuvent fuiter vers des tiers.",
+  "Envoyer Referrer-Policy: strict-origin-when-cross-origin (ou no-referrer)."
+ ],
+ "headers.permissions.missing": [
+  "L'en-tête Permissions-Policy est absent",
+  "Les fonctions sensibles du navigateur (caméra, localisation…) ne sont pas désactivées explicitement.",
+  "Envoyer Permissions-Policy: camera=(), microphone=(), geolocation=()"
+ ],
+ "cookies.no_secure": [
+  "Le cookie « {n} » n'a pas l'attribut Secure",
+  "Le cookie peut partir en HTTP non chiffré et être intercepté.",
+  "Ajouter l'attribut Secure."
+ ],
+ "cookies.no_httponly": [
+  "Le cookie « {n} » n'a pas l'attribut HttpOnly",
+  "Un script peut lire le cookie : une faille XSS suffit à voler la session.",
+  "Ajouter l'attribut HttpOnly."
+ ],
+ "cookies.no_samesite": [
+  "Le cookie « {n} » n'a pas d'attribut SameSite",
+  "Les navigateurs appliquent Lax par défaut, mais l'indiquer explicitement est plus sûr.",
+  "Ajouter SameSite=Lax (ou Strict pour un cookie de session)."
+ ],
+ "cookies.samesite_none_insecure": [
+  "Le cookie « {n} » utilise SameSite=None sans Secure",
+  "Les navigateurs refusent cette combinaison.",
+  "Ajouter Secure ou retirer SameSite=None."
+ ],
+ "cookies.bad_host_prefix": [
+  "Le cookie « {n} » ne respecte pas le préfixe __Host-",
+  "Un cookie __Host- doit être Secure, avec Path=/ et sans Domain.",
+  "Corriger ses attributs."
+ ],
+ "transport.no_https_redirect": [
+  "HTTP ne redirige pas vers HTTPS",
+  "Un visiteur qui tape le domaine sans https reste sur une connexion non chiffrée.",
+  "Rediriger toute requête HTTP vers HTTPS avec un code 301, puis activer HSTS."
+ ],
+ "transport.redirect_temporary": [
+  "HTTP redirige vers HTTPS avec un code temporaire {n}",
+  "Une redirection permanente (301 ou 308) est mémorisée par le navigateur.",
+  "Utiliser 301 ou 308 pour la redirection HTTP vers HTTPS."
+ ],
+ "disclosure.version_headers": [
+  "Le logiciel du serveur et sa version sont affichés",
+  "Une version exacte permet de chercher en quelques secondes les failles connues (CVE).",
+  "Retirer ou rendre génériques ces en-têtes sur le serveur ou le proxy."
+ ],
+ "dns.spf.missing": [
+  "Aucun enregistrement SPF",
+  "N'importe qui peut envoyer des e-mails au nom de ce domaine.",
+  "Publier un enregistrement v=spf1 avec vos expéditeurs, terminé par -all. Un domaine qui n'envoie pas d'e-mails publie 'v=spf1 -all'."
+ ],
+ "dns.spf.multiple": [
+  "Plusieurs enregistrements SPF",
+  "Plusieurs SPF sont une erreur permanente (RFC 7208) : SPF est ignoré.",
+  "Les fusionner en un seul enregistrement v=spf1."
+ ],
+ "dns.spf.pass_all": [
+  "SPF autorise tout Internet (+all)",
+  "'+all' rend tout expéditeur légitime : c'est pire que pas de SPF.",
+  "Terminer l'enregistrement par -all."
+ ],
+ "dns.spf.weak_all": [
+  "SPF ne se termine pas par -all ou ~all",
+  "Sans règle d'échec, les expéditeurs inconnus sont traités comme neutres.",
+  "Terminer l'enregistrement par -all."
+ ],
+ "dns.dmarc.missing": [
+  "Aucune politique DMARC",
+  "Les messageries ne savent pas qu'elles doivent rejeter les e-mails usurpés, et vous ne recevez aucun rapport.",
+  "Publier _dmarc TXT 'v=DMARC1; p=quarantine; rua=mailto:…', puis passer à p=reject."
+ ],
+ "dns.dmarc.monitor_only": [
+  "La politique DMARC est p=none (surveillance seule)",
+  "Les e-mails usurpés sont toujours distribués ; la politique ne produit que des rapports.",
+  "Quand les rapports sont propres, passer à p=quarantine puis p=reject."
+ ],
+ "dns.dnssec.unsigned": [
+  "DNSSEC n'est pas activé",
+  "Les réponses DNS de ce domaine ne peuvent pas être vérifiées cryptographiquement.",
+  "Signer la zone chez l'hébergeur DNS et publier l'enregistrement DS chez le registraire."
+ ],
+ "dns.caa.missing": [
+  "Aucun enregistrement CAA",
+  "N'importe quelle autorité de certification peut émettre un certificat pour ce domaine.",
+  "Publier des enregistrements CAA nommant votre autorité, par exemple 0 issue \"letsencrypt.org\"."
+ ],
+ "securitytxt.missing": [
+  "Aucun fichier security.txt",
+  "Un chercheur qui trouve une faille n'a aucun moyen publié de la signaler.",
+  "Publier /.well-known/security.txt avec les champs Contact et Expires (RFC 9116)."
+ ],
+ "securitytxt.no_expires": [
+  "security.txt n'a pas de champ Expires",
+  "Le champ Expires est obligatoire (RFC 9116).",
+  "Ajouter une date Expires à moins d'un an."
+ ],
+ "securitytxt.expired": [
+  "security.txt a expiré",
+  "Un fichier expiré laisse penser que le contact n'est plus valable.",
+  "Mettre à jour la date Expires et vérifier le contact."
+ ],
+ "exposure.git.HEAD": [
+  "Le dépôt Git est exposé",
+  "Tout le code source et son historique (souvent avec des secrets) peuvent être téléchargés.",
+  "Retirer /.git du dossier public et bloquer les fichiers cachés sur le serveur."
+ ],
+ "exposure.env": [
+  "Le fichier d'environnement (.env) est exposé",
+  "Mots de passe de base de données, clés d'API et secrets sont lisibles par tous.",
+  "Retirer /.env du dossier public et bloquer les fichiers cachés sur le serveur."
+ ],
+ "exposure.DS_Store": [
+  "Un fichier .DS_Store est exposé",
+  "Il révèle les noms des fichiers et dossiers du répertoire.",
+  "Retirer /.DS_Store du dossier public."
+ ],
+ "exposure.server-status": [
+  "La page server-status d'Apache est publique",
+  "Elle montre les requêtes en cours, les adresses IP des clients et des adresses internes.",
+  "Restreindre /server-status au réseau interne."
+ ],
+ "exposure.phpinfo.php": [
+  "Une page phpinfo() est exposée",
+  "Elle révèle la configuration, les chemins, les modules et les variables d'environnement.",
+  "Supprimer /phpinfo.php."
+ ],
+ "exposure.backup.zip": [
+  "Une archive de sauvegarde est téléchargeable",
+  "Les sauvegardes contiennent souvent le code, la configuration et des copies de base de données.",
+  "Retirer /backup.zip du dossier public."
+ ],
+ "exposure.svn.entries": [
+  "Les métadonnées Subversion sont exposées",
+  "Le code source et son historique peuvent être reconstitués.",
+  "Retirer /.svn du dossier public."
+ ],
+ "cors.reflects_origin": [
+  "CORS fait confiance à n'importe quelle origine",
+  "N'importe quel site peut lire les réponses de cette origine, avec la session du visiteur si les identifiants sont autorisés.",
+  "Autoriser uniquement une liste d'origines exactes ; ne jamais renvoyer l'en-tête Origin tel quel."
+ ],
+ "cors.reflects_null": [
+  "CORS fait confiance à l'origine « null »",
+  "Des pages en bac à sable ou locales peuvent lire les réponses de cette origine.",
+  "Ne jamais accepter l'origine 'null'."
+ ],
+ "methods.trace": [
+  "La méthode TRACE est activée",
+  "TRACE renvoie les en-têtes de la requête, ce qui peut exposer des cookies ou des jetons.",
+  "Désactiver TRACE sur le serveur (par exemple TraceEnable off)."
+ ],
+ "_m.tls.cert_days": "Validité restante du certificat",
+ "_m.tls.protocol_version": "Version TLS négociée",
+ "_m.headers.hsts_age": "Durée HSTS",
+ "_m.headers.coverage": "En-têtes de sécurité présents",
+ "_m.headers.csp_issues": "Faiblesses de la CSP",
+ "_m.cookies.weak": "Cookies mal protégés",
+ "_m.dns.spf": "Politique SPF par défaut",
+ "_m.dns.dmarc": "Politique DMARC",
+ "_m.exposure.files": "Fichiers sensibles exposés",
+ "mail.spf.too_many_lookups": [
+  "SPF demande {n} requêtes DNS (limite : 10)",
+  "Au-delà de 10 requêtes, les serveurs destinataires renvoient une erreur permanente et SPF ne protège plus le domaine.",
+  "Retirez les include: inutiles ou remplacez-les par des plages ip4:/ip6:."
+ ],
+ "mail.dmarc.no_reports": [
+  "DMARC n'envoie aucun rapport (pas de rua)",
+  "Sans rapports, vous ne voyez pas qui envoie des e-mails en votre nom, légitimement ou non.",
+  "Ajoutez rua=mailto:dmarc@votre-domaine à l'enregistrement DMARC."
+ ],
+ "mail.dmarc.partial": [
+  "La politique DMARC ne s'applique qu'à {n} % des messages",
+  "Les autres messages qui échouent à l'authentification sont distribués normalement.",
+  "Passez pct à 100 dès que les rapports confirment que vos expéditeurs légitimes passent."
+ ],
+ "mail.dkim.not_found": [
+  "Aucune clé DKIM trouvée sur les sélecteurs habituels",
+  "DKIM signe les e-mails envoyés. Le nom du sélecteur est choisi par l'expéditeur : une clé peut exister sous un autre nom. Vérifiez l'en-tête d'un vrai message (DKIM-Signature: s=...).",
+  "Activez la signature DKIM chez votre fournisseur de messagerie et publiez sa clé publique."
+ ],
+ "mail.mta_sts.missing": [
+  "Pas de politique MTA-STS",
+  "Un attaquant placé sur le chemin peut forcer l'envoi des e-mails destinés à ce domaine sans chiffrement.",
+  "Publiez un enregistrement TXT _mta-sts 'v=STSv1; id=1' et servez la politique sur https://mta-sts.<domaine>/.well-known/mta-sts.txt (commencez par mode: testing)."
+ ],
+ "mail.mta_sts.broken": [
+  "Enregistrement MTA-STS publié mais politique inaccessible",
+  "Les expéditeurs ignorent MTA-STS quand la politique ne peut pas être téléchargée.",
+  "Servez la politique sur https://mta-sts.<domaine>/.well-known/mta-sts.txt avec un certificat valide."
+ ],
+ "recon.typosquat": [
+  "{n} domaines imitant le vôtre sont enregistrés",
+  "Les domaines imitateurs servent à hameçonner clients et salariés. Certains peuvent vous appartenir ou être inoffensifs : vérifiez à qui appartient chacun.",
+  "Enregistrez vous-même les variantes les plus dangereuses, surveillez les autres et signalez les abus au registraire. DMARC en p=reject bloque l'usurpation du domaine exact, pas les imitations."
+ ]
 }

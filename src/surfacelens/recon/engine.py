@@ -12,16 +12,20 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-from ..dns import DohResolver
+from ..dns import DnsError, DohResolver
 from ..http import HttpClient
 from ..models import Finding, Severity
+from ..profile import detect_platform
 from ..projects import host_in_scope
 from ..target import TargetError, is_public_ip, parse_target
 from .fingerprint import Technology, fingerprint
+from .mail import audit_mail
 from .ports import OpenPort, scan_host
 from .subdomains import Host, discover, resolve
+from .typosquat import find_lookalikes, lookalike_findings
 from .vulns import check_osv, check_php, vuln_findings
 
+STEPS = ("subdomains", "tech", "vulns", "mail", "typos", "ports")
 MAX_WEB_HOSTS = 25
 
 
@@ -75,7 +79,7 @@ def port_findings(ports: list[OpenPort], addresses: dict[str, list[str]] | None 
 
 
 def run_recon(domain: str, *, scope: list[str] | None, dns: DohResolver | None = None,
-              http: HttpClient | None = None, progress=None, steps: tuple[str, ...] = ("subdomains", "tech", "vulns", "ports"),
+              http: HttpClient | None = None, progress=None, steps: tuple[str, ...] = STEPS,
               discover_fn=discover) -> ReconResult:
     """``scope``: hosts authorised for the active port scan (None disables the gate, as on the CLI)."""
     t0 = time.monotonic()
@@ -86,7 +90,7 @@ def run_recon(domain: str, *, scope: list[str] | None, dns: DohResolver | None =
     res = ReconResult(domain=domain, started_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
     say = progress or (lambda *_: None)
 
-    say("subdomains", 0, 4)
+    say("subdomains", 0, 6)
     try:
         ipaddress.ip_address(domain)
         steps = tuple(s for s in steps if s != "subdomains")
@@ -103,7 +107,7 @@ def run_recon(domain: str, *, scope: list[str] | None, dns: DohResolver | None =
         res.hosts = resolve([domain], dns)
     live = [h for h in res.hosts if h.resolves]
 
-    say("tech", 1, 4)
+    say("tech", 1, 6)
     if "tech" in steps:
         def fp(h: Host) -> tuple[str, list[Technology]]:
             if h.name == domain and target.port not in (80, 443):  # an explicit port was given
@@ -120,7 +124,7 @@ def run_recon(domain: str, *, scope: list[str] | None, dns: DohResolver | None =
         with ThreadPoolExecutor(max_workers=8) as pool:
             res.technologies = {name: techs for name, techs in pool.map(fp, live[:MAX_WEB_HOSTS]) if techs}
 
-    say("vulns", 2, 4)
+    say("vulns", 2, 6)
     if "vulns" in steps and res.technologies:
         vulns = check_php(res.technologies)
         try:
@@ -130,7 +134,25 @@ def run_recon(domain: str, *, scope: list[str] | None, dns: DohResolver | None =
         res.extra["vulns"] = [v.to_dict() for v in vulns]
         res.findings += vuln_findings(vulns)
 
-    say("ports", 3, 4)
+    platform = None if is_ip else detect_platform(domain)
+    if platform:  # mail and lookalikes belong to the platform's domain, not to this tenant
+        res.extra["platform"] = platform
+    say("mail", 3, 6)
+    if "mail" in steps and not is_ip and not platform:
+        try:
+            report, mail_findings = audit_mail(domain, dns, http)
+            res.extra["mail"] = report
+            res.findings += mail_findings
+        except (OSError, DnsError) as exc:
+            res.errors.append(f"mail: {exc}")
+
+    say("typos", 4, 6)
+    if "typos" in steps and not is_ip and not platform:
+        found = find_lookalikes(domain, dns)
+        res.extra["lookalikes"] = [x.to_dict() for x in found]
+        res.findings += lookalike_findings(domain, found)
+
+    say("ports", 5, 6)
     if "ports" in steps:
         allowed = [h for h in live if scope is None or host_in_scope(h.name, scope)]
         allowed = [h for h in allowed if not h.addresses or all(is_public_ip(a) or scope is not None
@@ -143,6 +165,6 @@ def run_recon(domain: str, *, scope: list[str] | None, dns: DohResolver | None =
                 except (OSError, TargetError) as exc:
                     res.errors.append(f"ports {h.name}: {exc}")
             res.findings += port_findings(res.ports, {h.name: h.addresses for h in res.hosts})
-    say("done", 4, 4)
+    say("done", 6, 6)
     res.duration_s = time.monotonic() - t0
     return res

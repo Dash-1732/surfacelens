@@ -381,3 +381,17 @@ a.vid:hover { text-decoration: underline; }
 .sev-tag { font: 700 11.5px var(--sans); text-transform: uppercase; letter-spacing: .03em; padding: 3px 8px; border-radius: 5px; border: 1px solid currentColor; white-space: nowrap; }
 .sev-tag.sev-critical { color: var(--critical); } .sev-tag.sev-high { color: var(--high); }
 .sev-tag.sev-medium { color: var(--medium); } .sev-tag.sev-low { color: var(--low); }
+.mail { padding: 6px 0; }
+.mrow { display: grid; grid-template-columns: 28px 170px 1fr; gap: 12px; align-items: start; padding: 11px 18px; border-top: 1px solid var(--line); }
+.mrow:first-child { border-top: 0; }
+.mstate { width: 20px; height: 20px; display: grid; place-items: center; margin-top: 1px; }
+.mstate svg { width: 18px; height: 18px; color: var(--ok); }
+.mstate i { width: 9px; height: 9px; border-radius: 50%; background: var(--na); }
+.mrow.bad .mstate i { background: var(--critical); }
+.mrow.warn .mstate i { background: var(--medium); }
+.mlabel { font-weight: 600; }
+.mval { font: 13px/1.5 var(--mono); color: var(--ink-2); overflow-wrap: anywhere; }
+.mval small { display: block; font: 12.5px var(--sans); color: var(--ink-3); margin-top: 2px; }
+@media (max-width: 520px) { .mrow { grid-template-columns: 24px 1fr; } .mval { grid-column: 2; } }
+.section > .panel:has(> .htable) { overflow-x: auto; }
+.section > .panel > .htable { min-width: 560px; }

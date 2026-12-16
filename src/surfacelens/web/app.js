@@ -417,7 +417,7 @@
   // ---------- shared with projects.js ----------
   const inScope = (host, patterns) => patterns.some((p) => p.startsWith("*.")
     ? host.endsWith(p.slice(1)) && host !== p.slice(2) : host === p);
-  const SL = window.SL = { UI, h, $, $$, api, icon, t, lang: () => lang, openResult, queueScans, inScope, setView, num,
+  const SL = window.SL = { UI, h, $, $$, api, icon, t, lang: () => lang, openResult, queueScans, inScope, setView, num, trFinding,
     onView: {}, onLang: [] };
 
   // ---------- boot ----------
