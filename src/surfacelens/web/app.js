@@ -36,7 +36,7 @@
         "web application with a login form": "application web avec formulaire de connexion", on: "sur" },
       managed: (p) => `géré par ${p}, pas par le propriétaire du site`,
       historyEmpty: "Aucun scan pour l'instant. Lancez votre premier scan depuis « Nouveau scan ».",
-      open: "Ouvrir", del: "Supprimer", confirmDel: "Confirmer ?", date: "Date", grade: "Note", score: "Score", issues: "Problèmes",
+      open: "Ouvrir", del: "Supprimer", confirmDel: "Confirmer ?", none: "aucun", date: "Date", grade: "Note", score: "Score", issues: "Problèmes",
       failed: "Le scan n'a pas pu aboutir", retry: "Vérifiez l'adresse et votre connexion, puis réessayez.",
       checkErrors: "Contrôles en erreur",
       checkNames: { tls: "Chiffrement TLS", headers: "En-têtes de sécurité", cookies: "Cookies", transport: "Redirection HTTPS",
@@ -79,7 +79,7 @@
       profiles: null,
       managed: (p) => `managed by ${p}, not by the site owner`,
       historyEmpty: "No scans yet. Run your first one from “New scan”.",
-      open: "Open", del: "Delete", confirmDel: "Confirm?", date: "Date", grade: "Grade", score: "Score", issues: "Issues",
+      open: "Open", del: "Delete", confirmDel: "Confirm?", none: "none", date: "Date", grade: "Grade", score: "Score", issues: "Issues",
       failed: "The scan could not complete", retry: "Check the address and your connection, then try again.",
       checkErrors: "Checks with errors",
       checkNames: { tls: "TLS encryption", headers: "Security headers", cookies: "Cookies", transport: "HTTPS redirect",
@@ -216,7 +216,7 @@
     "tls.protocol_version": () => ["TLS 1.0", "TLS 1.3"],
     "headers.hsts_age": () => ["0", "730" + d()],
     "dns.spf": () => [lang === "fr" ? "aucun" : "none", "-all"],
-    "dns.dmarc": () => ["none", "reject"],
+    "dns.dmarc": () => [lang === "fr" ? "aucune" : "none", "reject"],
   };
   const num = (x, digits = 1) => Number(x).toLocaleString(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
@@ -321,8 +321,14 @@
         h("td", { class: "when" }, new Date(i.started_at).toLocaleString(lang)),
         h("td", {}, h("span", { class: `mini-grade g-${i.grade}` }, i.grade)),
         h("td", { class: "val" }, `${i.score}/100`),
-        h("td", {}, h("div", { class: "pills-inline" }, Object.entries(i.counts).reverse().filter(([, n]) => n).map(([k, n]) =>
-          h("span", { class: "pill", style: `color:var(--${k})`, title: `${n} ${T.sev[k].toLowerCase()}` }, h("b"), `${n} ${T.sev[k].toLowerCase()}`)))),
+        h("td", {}, (() => {
+          const shown = Object.entries(i.counts).reverse().filter(([, n]) => n);
+          if (!shown.length) return h("span", { class: "quiet" }, T.none);
+          return h("div", { class: "pills-inline" }, shown.map(([k, n]) => {
+            const label = `${n} ${T.sev[k].toLowerCase()}`;
+            return h("span", { class: "pill", style: `color:var(--${k})`, title: label, "aria-label": label }, h("b"), String(n));
+          }));
+        })()),
         h("td", {}, h("div", { class: "row-actions" },
           h("button", { type: "button", class: "icon-btn", onclick: () => openResult(i.id) }, T.open),
           h("button", { type: "button", class: "icon-btn danger", "aria-label": `${T.del} ${i.target}`,

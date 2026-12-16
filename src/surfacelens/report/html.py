@@ -8,8 +8,8 @@ from .. import __version__
 from ..models import ScanResult, Severity
 
 STYLE = """
-:root{--bg:#0f1115;--card:#171a21;--line:#262b36;--ink:#e6e8ee;--dim:#8b93a7;
---critical:#ff4d6d;--high:#ff7a45;--medium:#f5c04a;--low:#4cc9f0;--info:#9aa1b4;--ok:#3ddc97}
+:root{--bg:#070d16;--card:#0e192a;--line:#1d2e48;--ink:#e7eef8;--dim:#a7b7cf;
+--critical:#ff5470;--high:#ff7f45;--medium:#f4c24e;--low:#7fb2ff;--info:#93a3bd;--ok:#3ddc97}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
 font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:980px;margin:0 auto;padding:40px 24px 64px}
@@ -22,9 +22,9 @@ border-radius:14px;border:2px solid currentColor}
 .pill{font:600 12px/1 ui-monospace,monospace;padding:5px 9px;border-radius:999px;border:1px solid var(--line)}
 .finding{background:color-mix(in srgb,var(--sev) 6%,var(--card));border:1px solid color-mix(in srgb,var(--sev) 35%,var(--line));
 border-radius:10px;padding:14px 16px;margin:10px 0}
-.finding h3{margin:0 0 6px;font-size:19px;line-height:1.35}.finding p{margin:4px 0;color:#c9cdd8}
+.finding h3{margin:0 0 6px;font-size:19px;line-height:1.35}.finding p{margin:4px 0;color:var(--dim)}
 .sev{font:700 11px/1 ui-monospace,monospace;letter-spacing:.06em;color:var(--sev);margin-right:8px}
-code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:#0b0d11;border:1px solid var(--line);
+code{font:12.5px ui-monospace,"Cascadia Mono","Cascadia Code",Consolas,"SF Mono",Menlo,monospace;background:var(--bg);border:1px solid var(--line);
 padding:2px 6px;border-radius:6px;word-break:break-all}
 .fix{color:var(--ok)!important}.refs a{color:var(--low);font-size:13px;margin-right:10px}
 .err{color:var(--dim);font-size:13px}
