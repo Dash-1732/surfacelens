@@ -10,6 +10,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/app.css">
 <script src="/app.js" defer></script>
+<script src="/projects.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main" data-i18n="skip">Aller au contenu</a>
@@ -23,6 +24,11 @@
       <button type="button" class="nav-item" data-view="scan" aria-current="page">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m13.2 13.2 4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         <span data-i18n="navScan">Nouveau scan</span>
+      </button>
+      <button type="button" class="nav-item" data-view="projects">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.8 6.2c0-1 .8-1.7 1.7-1.7h3.2l1.6 1.8h6.2c1 0 1.7.8 1.7 1.7v6.3c0 1-.8 1.7-1.7 1.7H4.5c-1 0-1.7-.8-1.7-1.7V6.2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        <span data-i18n="navProjects">Projets</span>
+        <span class="count" id="projects-count" hidden></span>
       </button>
       <button type="button" class="nav-item" data-view="history">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 6v4.2l2.8 1.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -55,6 +61,12 @@
           <button type="submit" class="btn-primary" id="scan-btn"><span data-i18n="scanBtn">Scanner</span></button>
         </div>
         <p class="form-error" id="target-error" role="alert" hidden></p>
+        <div class="form-row">
+          <label class="select-label" for="project-select"><span data-i18n="projectLabel">Projet</span>
+            <select id="project-select"><option value="" data-i18n="noProject">Sans projet</option></select>
+          </label>
+          <p class="scope-hint" id="scope-hint" aria-live="polite"></p>
+        </div>
         <label class="opt">
           <input type="checkbox" id="active">
           <span><strong data-i18n="activeTitle">Contrôles actifs</strong><span data-i18n="activeText">: recherche de fichiers exposés, test CORS et méthode TRACE. À utiliser uniquement sur un site que vous êtes autorisé à tester.</span></span>
@@ -62,6 +74,17 @@
       </form>
 
       <div id="stage" aria-live="polite"></div>
+    </section>
+
+    <section class="view" id="view-projects" hidden>
+      <header class="page-head head-row">
+        <div>
+          <h1 data-i18n="projectsTitle">Projets clients</h1>
+          <p class="lede" data-i18n="projectsLede">Regroupez les sites de chaque client et déclarez les domaines que vous êtes autorisé à tester activement.</p>
+        </div>
+        <button type="button" class="btn-primary" id="new-project"><span data-i18n="newProject">Nouveau projet</span></button>
+      </header>
+      <div id="projects"></div>
     </section>
 
     <section class="view" id="view-history" hidden>

@@ -87,5 +87,24 @@ class ScopeTests(unittest.TestCase):
             server.server_close()
 
 
+class ScopeGateTests(unittest.TestCase):
+    def test_active_scan_outside_scope_is_refused(self):
+        from surfacelens.projects import ScopeError
+
+        server = start()
+        try:
+            url = f"http://127.0.0.1:{server.server_address[1]}/"
+            with self.assertRaises(ScopeError):
+                scan(url, ScanOptions(active=True, allow_private=True, scope=["example.com"]))
+            ok = scan(url, ScanOptions(active=True, allow_private=True, scope=["127.0.0.1"],
+                                       skip=("dns", "securitytxt")))
+            self.assertIn("exposure", ok.checks_run)
+            passive = scan(url, ScanOptions(allow_private=True, scope=[], skip=("dns", "securitytxt")))
+            self.assertNotIn("exposure", passive.checks_run)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()

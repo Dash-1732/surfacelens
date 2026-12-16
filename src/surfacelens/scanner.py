@@ -12,6 +12,7 @@ from .dns import DohResolver
 from .http import HttpClient
 from .models import CheckError, ScanResult
 from .profile import apply_profile, build_profile
+from .projects import ScopeError, host_in_scope
 from .target import Target, ensure_public, parse_target
 
 
@@ -23,6 +24,9 @@ class ScanOptions:
     timeout: float = 10.0
     allow_private: bool = False
     workers: int = 6
+    # Hosts authorised for active tests. None = no gate (CLI, where --active is the
+    # user's own explicit claim); a list = active checks only on matching hosts.
+    scope: list[str] | None = None
 
 
 def select_checks(opts: ScanOptions) -> list[Check]:
@@ -41,6 +45,8 @@ def scan(raw_target: str, opts: ScanOptions | None = None, *, http: HttpClient |
     target: Target = parse_target(raw_target)
     if not opts.allow_private:
         ensure_public(target)
+    if opts.active and opts.scope is not None and not host_in_scope(target.host, opts.scope):
+        raise ScopeError(f"{target.host} is not in an authorised scope: active checks refused")
     checks = select_checks(opts)
     ctx = Context(target=target, http=http or HttpClient(timeout=opts.timeout), dns=dns or DohResolver(opts.timeout))
 

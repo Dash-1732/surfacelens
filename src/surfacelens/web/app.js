@@ -178,6 +178,7 @@
     $$(".view").forEach((v) => (v.hidden = v.id !== `view-${name}`));
     $$(".nav-item").forEach((b) => b.dataset.view === name ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
     if (name === "history") renderHistory();
+    if (SL.onView[name]) SL.onView[name]();
     $("#main").focus({ preventScroll: true });
   }
 
@@ -303,9 +304,11 @@
     stage.replaceChildren(head, measures || "", findings, na || "", errs || "");
   }
 
-  function renderError(msg) {
+  function renderError(msg, code) {
     stage.replaceChildren(h("div", { class: "panel alert", role: "alert" }, icon("alert"),
-      h("div", {}, h("strong", {}, t().failed), h("p", {}, msg), h("p", {}, t().retry))));
+      h("div", {}, h("strong", {}, t().failed), h("p", {}, msg),
+        code === "scope" ? h("button", { type: "button", class: "btn", onclick: () => setView("projects") }, t().openProjects)
+          : h("p", {}, t().retry))));
   }
 
   async function renderHistory() {
@@ -357,29 +360,41 @@
   }
 
   // ---------- scan flow ----------
-  async function startScan(ev) {
+  function startScan(ev) {
     ev.preventDefault();
-    if (busy) return;
-    const input = $("#target"), err = $("#target-error"), btn = $("#scan-btn");
+    const input = $("#target"), err = $("#target-error");
     const target = input.value.trim();
     if (!target) {
       err.textContent = t().emptyTarget; err.hidden = false; input.setAttribute("aria-invalid", "true"); input.focus();
       return;
     }
     err.hidden = true; input.removeAttribute("aria-invalid");
+    queueScans([{ target, active: $("#active").checked, project: $("#project-select").value }]);
+  }
+
+  // Runs one or more scans in sequence; the last result stays on screen.
+  async function queueScans(items) {
+    if (busy || !items.length) return;
+    setView("scan");
+    const btn = $("#scan-btn");
     busy = true; btn.disabled = true; btn.firstElementChild.textContent = t().scanning;
     try {
-      const { job } = await api("/api/scan", { target, active: $("#active").checked });
-      renderRunning(target, { done: [], total: 0 });
-      for (;;) {
-        await new Promise((res) => setTimeout(res, 250));
-        const j = await api(`/api/job/${job}`);
-        if (j.status === "running") { renderRunning(target, j); continue; }
-        if (j.status === "error") { renderError(j.error); break; }
-        renderResult(await api(`/api/result/${j.result}`));
-        api("/api/history").then((h) => updateCount(h.length)).catch(() => {});
-        break;
+      for (const [n, item] of items.entries()) {
+        $("#target").value = item.target;
+        if (item.project) $("#project-select").value = item.project;
+        const label = items.length > 1 ? `${item.target} · ${(t().queue || ((i, k) => `${i}/${k}`))(n + 1, items.length)}` : item.target;
+        const { job } = await api("/api/scan", item);
+        renderRunning(label, { done: [], total: 0 });
+        for (;;) {
+          await new Promise((res) => setTimeout(res, 250));
+          const j = await api(`/api/job/${job}`);
+          if (j.status === "running") { renderRunning(label, j); continue; }
+          if (j.status === "error") { renderError(j.code === "scope" ? t().scopeRefused : j.error, j.code); break; }
+          renderResult(await api(`/api/result/${j.result}`));
+          break;
+        }
       }
+      api("/api/history").then((h) => updateCount(h.length)).catch(() => {});
     } catch (e) {
       renderError(e.message);
     } finally {
@@ -396,7 +411,14 @@
     if (!$("#view-history").hidden) renderHistory();
     if (current && stage.querySelector(".specimen")) renderResult(current);
     else if (!stage.querySelector(".progress")) renderIdle();
+    SL.onLang.forEach((fn) => fn());
   }
+
+  // ---------- shared with projects.js ----------
+  const inScope = (host, patterns) => patterns.some((p) => p.startsWith("*.")
+    ? host.endsWith(p.slice(1)) && host !== p.slice(2) : host === p);
+  const SL = window.SL = { UI, h, $, $$, api, icon, t, lang: () => lang, openResult, queueScans, inScope,
+    onView: {}, onLang: [] };
 
   // ---------- boot ----------
   $("#scan-form").addEventListener("submit", startScan);
@@ -404,4 +426,5 @@
   $$(".lang button").forEach((b) => b.addEventListener("click", () => { lang = b.dataset.lang; localStorage.setItem("sl-lang", lang); applyLang(); }));
   fetch("/fr.json").then((r) => r.json()).then((d) => { FR = d; applyLang(); }).catch(applyLang);
   api("/api/history").then((h) => updateCount(h.length)).catch(() => {});
+  setInterval(() => fetch("/api/ping").catch(() => {}), 60000); // keeps the desktop instance alive while open
 })();

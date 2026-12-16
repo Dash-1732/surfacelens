@@ -13,30 +13,36 @@ from __future__ import annotations
 
 import json
 import secrets
+from dataclasses import asdict
 import shutil
 import subprocess
 import threading
+import time
 import uuid
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+from urllib.request import urlopen
 
 from . import __version__
 from .checks import load_all
 from .models import ScanResult
+from .projects import DATA_DIR, ProjectStore, ScopeError
 from .report import RENDERERS
 from .scanner import ScanOptions, scan
-from .target import TargetError
+from .target import TargetError, parse_target
 
 WEB = Path(__file__).parent / "web"
-HISTORY_FILE = Path.home() / ".surfacelens" / "history.json"
+HISTORY_FILE = DATA_DIR / "history.json"
 HISTORY_MAX = 50
 TOKEN = secrets.token_urlsafe(24)
+IDLE_EXIT_S = 180
+LAST_SEEN = [time.monotonic()]
 
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
        "font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-STATIC = {"/app.js": "application/javascript", "/app.css": "text/css", "/fr.json": "application/json"}
+STATIC = {"/app.js": "application/javascript", "/projects.js": "application/javascript", "/app.css": "text/css", "/fr.json": "application/json"}
 EXPORTS = {"html": ("text/html", "html"), "json": ("application/json", "json"), "md": ("text/markdown", "md"),
            "sarif": ("application/sarif+json", "sarif")}
 
@@ -53,10 +59,10 @@ class Store:
         except (OSError, ValueError):
             self.items = []
 
-    def add(self, result: ScanResult) -> str:
+    def add(self, result: ScanResult, project: str = "") -> str:
         rid = uuid.uuid4().hex[:12]
         with self.lock:
-            self.items.insert(0, {"id": rid, **result.to_dict()})
+            self.items.insert(0, {"id": rid, "project": project, **result.to_dict()})
             del self.items[HISTORY_MAX:]
             self.path.parent.mkdir(parents=True, exist_ok=True)
             self.path.write_text(json.dumps(self.items, ensure_ascii=False), encoding="utf-8")
@@ -71,16 +77,21 @@ class Store:
             self.path.write_text(json.dumps(self.items, ensure_ascii=False), encoding="utf-8")
 
     def summaries(self) -> list[dict]:
-        return [{k: i[k] for k in ("id", "target", "started_at", "score", "grade", "profile")} | {"counts": i["counts"]}
-                for i in self.items]
+        return [{k: i.get(k, "") for k in ("id", "target", "started_at", "score", "grade", "profile", "project")}
+                | {"counts": i["counts"]} for i in self.items]
 
 
 class App:
-    def __init__(self, allow_private: bool = False, store: Store | None = None) -> None:
+    def __init__(self, allow_private: bool = False, store: Store | None = None,
+                 projects: ProjectStore | None = None) -> None:
         self.allow_private = allow_private
         self.store = store or Store()
+        self.projects = projects or ProjectStore()
 
-    def start_job(self, target: str, active: bool) -> str:
+    def scope(self) -> list[str]:
+        return [s for p in self.projects.list() for s in p.active_scope()]
+
+    def start_job(self, target: str, active: bool, project: str = "") -> str:
         jid = uuid.uuid4().hex[:12]
         checks = [c for c in load_all().values() if active or not c.active]
         job = {"status": "running", "done": [], "total": len(checks), "result": None, "error": None}
@@ -92,12 +103,14 @@ class App:
 
         def run() -> None:
             try:
-                result = scan(target, ScanOptions(active=active, allow_private=self.allow_private),
-                              on_progress=progress)
+                result = scan(target, ScanOptions(active=active, allow_private=self.allow_private,
+                                                  scope=self.scope()), on_progress=progress)
                 if result.errors and result.errors[0].check == "connect":
                     job.update(status="error", error=result.errors[0].message)
                     return
-                job.update(status="done", result=self.store.add(result))
+                job.update(status="done", result=self.store.add(result, project))
+            except ScopeError as exc:
+                job.update(status="error", error=str(exc), code="scope")
             except (TargetError, ValueError) as exc:
                 job.update(status="error", error=str(exc))
             except Exception as exc:  # never leave the UI spinning
@@ -137,8 +150,11 @@ def make_handler(app: App):
             return secrets.compare_digest(self.headers.get("X-SurfaceLens-Token", ""), TOKEN)
 
         def do_GET(self) -> None:
+            LAST_SEEN[0] = time.monotonic()
             if not self._host_ok():
                 return self._send(403, b"forbidden", "text/plain")
+            if self.path == "/api/ping":
+                return self._json(200, {"ok": True})
             url = urlsplit(self.path)
             path = url.path
             if path == "/":
@@ -151,6 +167,15 @@ def make_handler(app: App):
                 return self._send(200, (WEB / "icon.svg").read_bytes(), "image/svg+xml")
             if path == "/api/history":
                 return self._json(200, app.store.summaries())
+            if path == "/api/projects":
+                return self._json(200, [asdict(p) for p in app.projects.list()])
+            if path == "/api/scope-check":
+                try:
+                    host = parse_target(parse_qs(url.query).get("target", [""])[0]).host
+                except TargetError:
+                    return self._json(200, {"host": "", "authorized": False, "project": ""})
+                p = app.projects.authorising_project(host)
+                return self._json(200, {"host": host, "authorized": bool(p), "project": p.name if p else ""})
             if path.startswith("/api/result/"):
                 item = app.store.get(path.rsplit("/", 1)[1])
                 return self._json(200, item) if item else self._json(404, {"error": "not found"})
@@ -181,7 +206,16 @@ def make_handler(app: App):
                 target = str(data.get("target", "")).strip()[:500]
                 if not target:
                     return self._json(400, {"error": "empty target"})
-                return self._json(202, {"job": app.start_job(target, bool(data.get("active")))})
+                return self._json(202, {"job": app.start_job(target, bool(data.get("active")),
+                                                             str(data.get("project", ""))[:20])})
+            if self.path == "/api/projects/save":
+                try:
+                    return self._json(200, asdict(app.projects.upsert(data)))
+                except ValueError as exc:
+                    return self._json(400, {"error": str(exc)})
+            if self.path == "/api/projects/delete":
+                app.projects.delete(str(data.get("id", "")))
+                return self._json(200, {"ok": True})
             if self.path == "/api/delete":
                 app.store.delete(str(data.get("id", "")))
                 return self._json(200, {"ok": True})
@@ -208,9 +242,30 @@ def open_window(url: str) -> None:
     webbrowser.open(url)
 
 
-def serve(port: int = 8765, open_browser: bool = True, allow_private: bool = False) -> None:
+def already_running(port: int) -> bool:
+    try:
+        with urlopen(f"http://127.0.0.1:{port}/api/ping", timeout=1) as r:  # noqa: S310 (loopback only)
+            return r.headers.get("Server", "").startswith("SurfaceLens")
+    except OSError:
+        return False
+
+
+def serve(port: int = 8765, open_browser: bool = True, allow_private: bool = False, app_mode: bool = False) -> None:
+    """Run the UI. ``app_mode`` (desktop launcher): reuse a running instance and exit
+    once the window has been closed for a few minutes (the page sends a heartbeat)."""
+    if app_mode and already_running(port):
+        open_window(f"http://127.0.0.1:{port}/")
+        return
     app = App(allow_private=allow_private)
     httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
+    if app_mode:
+        def watchdog() -> None:
+            while True:
+                time.sleep(30)
+                if time.monotonic() - LAST_SEEN[0] > IDLE_EXIT_S:
+                    httpd.shutdown()
+                    return
+        threading.Thread(target=watchdog, daemon=True).start()
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
     print(f"SurfaceLens running at {url}  (Ctrl+C to stop)")
     if open_browser:

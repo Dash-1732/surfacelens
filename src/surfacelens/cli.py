@@ -59,10 +59,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{c.name:<12} {'active ' if c.active else 'passive'}  {c.description}")
         return EXIT_OK
 
-    if args.targets == ["ui"]:
+    if args.targets in (["ui"], ["app"]):
         from .ui import serve
 
-        serve(port=args.port, allow_private=args.allow_private, open_browser=not args.no_open)
+        serve(port=args.port, allow_private=args.allow_private, open_browser=not args.no_open,
+              app_mode=args.targets == ["app"])
         return EXIT_OK
 
     targets = list(args.targets)
